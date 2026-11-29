@@ -738,7 +738,7 @@ func (set *PriceSpanSet) GraphStep(item *Item) (*Item) {
          *   (?)post-condition: match.Price.Bound == item.Price.Base
          *   (?)post-condition: HasAlterEgoAt(set, match)
          */
-				e = PriceScope(set).MatchProxy(match, item)
+				e = PriceScope(set).MatchProxy(match, item)   // N => T: MatchProxy never performs T ∪ i | i ∈ ∅
 				/* @-PriceSpanSet.GraphStep#MatchReplaceErrorCheck: predicate */
 				if e != nil {
 					/* @-PriceSpanSet.GraphStep#MatchReplaceError: panic */
