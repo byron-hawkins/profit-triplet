@@ -543,11 +543,11 @@ func (set *PriceSpanSet) MakeTwin(twin *Span, span *Span) (*Twin) {
  *   (?)pre-condition[DMG]: DirectedMonotonicSubGraphs(from)
  *   (?)post-condition[DMG]: DirectedMonotonicSubGraphs(from)
  */
-func (from *Span) Enable(to Item) {
+func (from *Span) Enable(to *Item) {
 	/* @-Item.Enable#out: call */
 	from.node.out = append(from.node.out, to)
 	/* @-Item.Enable#in: call */
-	to.Node().in = append(to.Node().in, from)
+	*to.Node().in = append(*to.Node().in, from)
 }
 
 /* @-Twin.Enable():
