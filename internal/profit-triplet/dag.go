@@ -522,13 +522,28 @@ func (set *PriceSpanSet) NewSpan(input *util.Input) (*Span, error) {
 /* @-PriceSpanSet.NewTwin() */
 func (set *PriceSpanSet) NewTwin(input *util.Input, span *Span) (*Twin) {
 	/* @-PriceSpanSet.NewTwin#Construct */
-  return &Twin { set.NewNode(input.Margin), span }
+  twin := &Twin { set.NewNode(input.Margin), span }
+  span.twins = append(span.twins, twin)
+  return twin
 }
 
 /* @-PriceSpanSet.MakeTwin() */
-func (set *PriceSpanSet) MakeTwin(twin *Span, span *Span) (*Twin) {
+func (set *PriceSpanSet) MakeTwin(source *Span, span *Span) {
 	/* @-PriceSpanSet.MakeTwin#Construct */
-  return &Twin { twin.Node(), span }
+  twin := &Twin { source.Node(), span }
+  span.twins = append(span.twins, twin)
+  span.twins = append(source.twins)
+  for _, incoming := range source.node.in {
+    index := -1
+    for i, o := range incoming.Node().out {
+      if o.id() == twin.id() {
+        index = i
+        break
+      }
+    }
+    if index < 0 { panic("DAG edge destination not found in edge source list") }
+    incoming.Node().out[index] = twin
+  }
 }
 
 // (?)post-condition: len(to.out) == 0 && slices.Contains(from.out, to) && slices.Contains(to.in, from)
