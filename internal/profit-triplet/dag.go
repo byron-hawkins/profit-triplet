@@ -614,7 +614,7 @@ func (set *PriceSpanSet) GraphStep(input *util.Input) {
 	if matched { tail = matches[end] }
 
   var item Item
-  if tail.Price == input.Price && !tail.Bounded() {
+  if tail != nil && tail.Price == input.Price && !tail.Bounded() {
     matches = matches[:end]
 		/* @-PriceSpanSet.GraphStep#Splice: call
      *   (?)post-condition[TUS]: HasAlterEgo(match, item.id())
@@ -626,7 +626,10 @@ func (set *PriceSpanSet) GraphStep(input *util.Input) {
   } else {
     var e error
     item, e = set.NewSpan(input)
-    if e != nil { panic(e) }
+    if e != nil {
+      fmt.Println("Error: failed to insert a new Span for input ", input.Price, " @ ", input.Margin)
+      panic(e)
+    }
   }
 
   /* @-PriceSpanSet.GraphStep#CheckMatches:

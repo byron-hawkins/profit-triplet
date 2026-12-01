@@ -109,32 +109,31 @@ func testGraphIsAcyclic(test *testing.T, input []util.Input) {
 		set.tree = nil
 	}()
 
-	nodes := make([]*Item, 0, set.tree.Size())
-	set.tree.InOrderTraverse(func(_, _ int, item *Item) error {
-    for ego := item; ego != nil; ego = ego.twin {
-		  nodes = append(nodes, ego)
-    }
+	items := make([]Item, 0, set.tree.Size())
+	set.tree.InOrderTraverse(func(_, _ int, span *Span) error {
+    items = append(items, span)
+    for _, ego := range span.twins { items = append(items, ego) }
 		return nil
 	})
-	if len(nodes) != len(input) {
-		test.Fatalf("Graph contains %d nodes; expected %d", len(nodes), len(input))
+	if len(items) != len(input) {
+		test.Fatalf("Graph contains %d items; expected %d", len(items), len(input))
 	}
 
-	graphNodes := make(map[*Item]struct{}, len(nodes))
-	for _, node := range nodes {
-		graphNodes[node] = struct{}{}
+	graphNodes := make(map[Item]struct{}, len(items))
+	for _, item := range items {
+		graphNodes[item] = struct{}{}
 	}
 
-	visited := make(map[*Item]bool, len(nodes))
-	inPath := make(map[*Item]bool, len(nodes))
-	var visit func(*Item) bool
-	visit = func(node *Item) bool {
-		visited[node] = true
-		inPath[node] = true
-		for i := range len(node.out) {
-			successor := node.out[i]
+	visited := make(map[Item]bool, len(items))
+	inPath := make(map[Item]bool, len(items))
+	var visit func(Item) bool
+	visit = func(item Item) bool {
+		visited[item] = true
+		inPath[item] = true
+		for i := range len(item.Node().out) {
+			successor := item.Node().out[i]
 			if _, exists := graphNodes[successor]; !exists {
-				test.Fatalf("Node %d references a successor outside the graph", node.index)
+				test.Fatalf("Node %d references a successor outside the graph", item.id())
 			}
 			if inPath[successor] {
 				return false
@@ -143,13 +142,13 @@ func testGraphIsAcyclic(test *testing.T, input []util.Input) {
 				return false
 			}
 		}
-		delete(inPath, node)
+		delete(inPath, item)
 		return true
 	}
 
-	for _, node := range nodes {
-		if !visited[node] && !visit(node) {
-			test.Fatalf("Graph contains a cycle involving node %d", node.index)
+	for _, item := range items {
+		if !visited[item] && !visit(item) {
+			test.Fatalf("Graph contains a cycle involving item %d", item.id())
 		}
 	}
 }
