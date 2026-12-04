@@ -427,7 +427,6 @@ func (self *Twin) id() int { return self.node.index }
 func (self *Twin) Node() *Node { return self.node }
 func (self *Twin) Span() *Span { return self.span }
 
-// TODO: state[T] needs ∪ {head..tail}
 // TODO: no `set` or `proxy` here for the annotations
 
 /* @-Span.Link() */
@@ -456,8 +455,8 @@ const unbounded = math.MaxInt32
 // Note: unsafe for concurrent execution
 
 /* @={N *Node}
- * @={S *Span}
- * @={T *Twin}
+ * @={S *Node}
+ * @={T *Node
  */
 type PriceSpanSet struct {
   ItemIndex int
@@ -488,6 +487,7 @@ func (set *PriceSpanSet) NewNode(margin int) (*Node) {
 
   /* @-NewNode#Construct:
    *   (?)post-condition: node.Margin == margin && node.best == [3]int{ margin, 0, 0 } && len(node.in) == 0 && len(node.out) == 0
+   *   (+)state[N]: ∪ node
    */
   node := &Node {
 		set.ItemIndex,
@@ -497,22 +497,21 @@ func (set *PriceSpanSet) NewNode(margin int) (*Node) {
 		make([]Item, 0),
 	}
   set.ItemIndex++
-  /* @-NewNode#UniverseAppend: call
-   *   (+)state[N]: ∪ node
-   */
+  /* @-NewNode#UniverseAppend: call */
   set.all = append(set.all, node)
   return node
 }
 
 /* @-PriceSpanSet.NewSpan() */
 func (set *PriceSpanSet) NewSpan(input *util.Input) (*Span, error) {
-	/* @-PriceSpanSet.NewSpan#Construct */
+	/* @-PriceSpanSet.NewSpan#Construct:
+   *   (+)state[S]: ∪ span.node
+   */
   span := &Span { set.NewNode(input.Margin), make([]*Twin, 0), input.Price, unbounded }
 	/* @-PriceSpanSet.NewSpan#Insert: call
    *   (!)pre-condition[TUS]: !set.Contains(item)
    *   (?)post-condition[TUS]: e != nil || slices.Contains(set.tree.SpanSet, span)
    *   (?)post-condition[MPCI]: e != nil || MatchIncludes(set, span)
-   *   (+)state[S]: ∪ span
    */
   e := set.tree.Insert(input.Price, unbounded, span)
 	/* @-PriceSpanSet.NewSpan#return */
@@ -521,18 +520,24 @@ func (set *PriceSpanSet) NewSpan(input *util.Input) (*Span, error) {
 
 /* @-PriceSpanSet.NewTwin() */
 func (set *PriceSpanSet) NewTwin(input *util.Input, span *Span) (*Twin) {
-	/* @-PriceSpanSet.NewTwin#Construct */
+	/* @-PriceSpanSet.NewTwin#Construct
+   *   (+)state[T]: ∪ twin.node
+   */
   twin := &Twin { set.NewNode(input.Margin), span }
+	/* @-PriceSpanSet.NewTwin#Join */
   span.twins = append(span.twins, twin)
+	/* @-PriceSpanSet.NewTwin#return */
   return twin
 }
 
 /* @-PriceSpanSet.MakeTwin() */
 func (set *PriceSpanSet) MakeTwin(source *Span, span *Span) {
-	/* @-PriceSpanSet.MakeTwin#Construct */
-  twin := &Twin { source.Node(), span }
+	/* @-PriceSpanSet.MakeTwin#Construct
+   *   (+)state[T]: ∪ source.node
+   */
+  twin := &Twin { source.node, span }
   span.twins = append(span.twins, twin)
-  span.twins = append(source.twins)
+  span.twins = append(span.twins, source.twins...)
   for _, incoming := range source.node.in {
     index := -1
     for i, o := range incoming.Node().out {
@@ -635,7 +640,6 @@ func (set *PriceSpanSet) GraphStep(input *util.Input) {
      *   (?)post-condition[TUS]: HasAlterEgo(match, item.id())
      *   (?)post-condition[TCU]: TwinChainUnique(match)
      *   (?)post-condition[TUS]: TreeExcludesTwins(set, match)
-     *   (+)state[T]: ∪ item
      */
     item = set.NewTwin(input, tail)
   } else {
@@ -745,7 +749,7 @@ func (set *PriceSpanSet) GraphStep(input *util.Input) {
 func (set *PriceSpanSet) MatchProxy(match *Span, proxy Item) (error) {
 	/* @-PriceSpanSet.MatchProxy#Delete: call
    *   (!)pre-condition[TUS]: TreeExcludesTwins(set, match)
-   *   (+)state[S]: \ match
+   *   (+)state[S]: \ match.node
    */
 	set.tree.Delete(match.Span().Price, match.Span().Bound)
   /* @-PriceSpanSet.MatchProxy#FindSameInterval: call */
@@ -758,9 +762,7 @@ func (set *PriceSpanSet) MatchProxy(match *Span, proxy Item) (error) {
   match.Link(proxy)
 	/* @-PriceSpanSet.MatchProxy#CheckSameInterval: predicate */
 	if twinned {
-		/* @-PriceSpanSet.MatchProxy#MakeTwin: call
-     *   (+)state[T]: ∪ match
-     */
+		/* @-PriceSpanSet.MatchProxy#MakeTwin: call */
     set.MakeTwin(match, existing)
 	  /* @-PriceSpanSet.MatchProxy#ElideSameInterval */
     return nil
@@ -768,7 +770,7 @@ func (set *PriceSpanSet) MatchProxy(match *Span, proxy Item) (error) {
 		/* @-PriceSpanSet.MatchProxy#Insert: call
      *   (?)pre-condition[TUS]: !set.Contains(match)
      *   (?)pre-condition[TUS]: match != proxy
-     *   (+)state[S]: ∪ match
+     *   (+)state[S]: ∪ match.node
      */
 		return set.tree.Insert(match.Price, match.Bound, match)
 	}

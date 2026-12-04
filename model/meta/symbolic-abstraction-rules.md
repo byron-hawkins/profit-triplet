@@ -139,6 +139,15 @@ compares membership and ignores order and duplicates. For a list AC,
 correspondence compares the sequence, including order and duplicates. An
 ACI is optional; an AC without an ACI is purely abstract.
 
+A state annotation may occur only on a method declared for the Go type
+that declares the named AC, or on a statement in that method's body.
+It may not occur in a nested function literal or a different function.
+The update applies to the named AC associated with the actual receiver
+instance for that method invocation, including when the receiver is
+accessed through an alias. For example, `state[S]` in a `PriceSpanSet`
+method updates `S` for that invocation's receiver. A state annotation
+outside the required method context is a specification error.
+
 A state annotation updates the named AC as if by assignment:
 
 ```text
