@@ -1,0 +1,395 @@
+package dag
+
+import (
+ "slices"
+ "math"
+
+	"demo/profit-triplet/pkg/util"
+)
+
+/* @+interval.SearchTree[*Span,int]: data-model */
+type SpanSet struct {
+  set []*Span
+}
+
+/* @+interval.SearchTree[*Span,int]: constructor */
+func NewSpanSet() (*SpanSet) {
+  return &SpanSet{ set: make([]*Span, 0) }
+}
+
+/* @+interval.SearchTree[*Span,int] */
+func (ss *SpanSet) AllIntersections(a, b int) ([]*Span, bool) {
+  m := make([]*Span, 0)
+  for _, s := range ss.set {
+    if s.Price <= b && s.Bound >= a {
+      m = append(m, s)
+    }
+  }
+  return m, len(m) > 0
+}
+
+/* @+interval.SearchTree[*Span,int] */
+func (ss *SpanSet) Find(a, b int) (*Span, bool) {
+  for _, s := range ss.set {
+    if s.Price == a && s.Bound == b {
+      return s, true
+    }
+  }
+  return nil, false
+}
+
+/* @+interval.SearchTree[*Span,int] */
+func (ss *SpanSet) ContainsBound(a, b int) (bool) {
+  for _, s := range ss.set {
+    if s.Price == a && s.Bound == b {
+      return true
+    }
+  }
+  return false
+}
+
+/* @+interval.SearchTree[*Span,int] */
+func (ss *SpanSet) ContainsItem(id int) (bool) {
+  for _, s := range ss.set {
+    if s.id() == id {
+      return true
+    }
+  }
+  return false
+}
+
+/* @+interval.SearchTree[*Span,int]:
+ *   (?)pre-condition: s.Price < s.Bound && a == s.Price && b == s.Bound
+ *   (?)pre-condition: !slices.Contains(ss.set, s)
+ */
+func (ss *SpanSet) Insert(a, b int, s *Span) (error) {
+  ss.set = append(ss.set, s)
+  slices.SortFunc(ss.set, compare_items); return nil
+}
+
+/* @+interval.SearchTree[*Span,int]:
+ *   (?)post-condition: !set.Contains(a, b)
+ */
+func (ss *SpanSet) Delete(a, b int) {
+  ss.set = slices.Collect( func(yield func(*Span) bool) {
+    for _, s := range ss.set {
+      if s.Price != a || s.Bound != b {
+        if !yield(s) {
+          return
+        }
+      }
+    }
+  })
+}
+
+/******** TreeUniqueSpans [TUS] */
+
+/* @^goal: TUS */
+func TreeUniqueSpans(ss *SpanSet) (bool) {
+  for i, left := range ss.set {
+    for _, right := range ss.set[i+1:] {
+      if left.Price == right.Price { return false }
+    }
+  }
+  return true
+}
+
+func TreeExcludesTwins(ss *SpanSet, span *Span) (bool) {
+  if !slices.Contains(ss.set, span) { return false }
+  for _, ego := range span.twins {
+    if ss.ContainsItem(ego.id()) { return false }
+  }
+  return true
+}
+
+/******** [LRGR] */
+
+/* @^goal:LRGR */
+func LesserRootsGraphReachable(roots []Item, i Item) (bool) {
+  for _, root := range roots {
+    if root.id() < i.id() && root.Span().Price < i.Span().Price {
+      if !PurchaseStepwiseReachable(root, i) { return false }
+    }
+  }
+  return true
+}
+
+func TwinsProxied(span *Span, frontier Item) (bool) {
+  if span == nil { return true }
+  for _, ego := range span.twins {
+    if !slices.Contains(ego.Node().out, frontier) { return false }
+    if ego.Span().Price >= frontier.Span().Price || ego.Span().Bound != frontier.Span().Price { return false }
+  }
+  return true
+}
+
+func PurchaseStepwiseReachable(a, b Item) (bool) {
+  stack := NewStack()
+  for _, o := range a.Node().out { stack.push(o) }
+  visited := make(map[int]Item)
+  for stack.size() > 0 {
+    i := stack.pop()
+    if visited[i.id()] != nil { continue }
+    if i == b { return true }
+    visited[i.id()] = i
+    if i.id() < b.id() && i.Span().Price < b.Span().Price {
+      for _, o := range i.Node().out { stack.push(o) }
+    }
+  }
+  return false
+}
+
+func ExcludedReachProxy(ss *SpanSet, proxies []*Span, item Item) (bool) {
+  for _, s := range ss.set {
+    if s.Price < item.Span().Price {
+      if !ProxyPurchaseStepwiseReachable(s, proxies) { return false }
+    }
+  }
+  return true
+}
+
+func HasAlterEgo(span *Span, egoid int) (bool) {
+  for _, i := range span.twins {
+    if i.id() == egoid { return true }
+  }
+  return false
+}
+
+func HasAlterEgoAt(ss *SpanSet, ego *Span) (bool) {
+  span, found := ss.Find(ego.Price, ego.Bound)
+  if !found { return false }
+  return HasAlterEgo(span, ego.id())
+}
+
+/******** GreaterRootsGraphUnreachable [GRGU] */
+
+/* @^goal: GRGU */
+func GreaterRootsGraphUnreachable(roots []Item, i Item) (bool) {
+  for _, root := range roots {
+    if root.id() >= i.id() || root.Span().Price >= i.Span().Price {
+      if PurchaseStepwiseReachable(root, i) { return false }
+    }
+  }
+  return true
+}
+
+/******** MinimalPriceCompatibleIntersection [MPCI] */
+
+/* @^goal: MPCI */
+func MinimalPriceCompatibleIntersection(ss *SpanSet, matches []*Span, item Item) (bool) {
+  for _, s := range ss.set {
+    if slices.Contains(matches, s) {
+      if !PriceCompatibleItems(s, item) { return false }
+      for _, o := range s.node.out {
+        if PriceCompatibleItems(o, item) { return false }
+      }
+    } else if !PriceCompatibleItems(s, item) {
+      if ProxyPurchaseStepwiseReachable(s, matches) { return false }
+    } else if !ProxyPurchaseStepwiseReachable(s, matches) {
+      return false
+    }
+  }
+  return true
+}
+
+/******** DirectedMonotonicGraph [DMG]  */
+
+/* @^goal: DMG */
+func DirectedMonotonicGraph(roots []Item) (bool) {
+  visited := make(map[int]Item)
+  stack := NewStack()
+  for _, root := range roots { stack.push(root) }
+  for stack.size() > 0 {
+    i := stack.pop()
+    for _, o := range i.Node().out {
+      if (i.id() >= o.id()) { return false }
+      if (i.Span().Price >= o.Span().Price) { return false }
+      if visited[o.id()] != nil { continue }
+      visited[o.id()] = o
+      stack.push(o)
+    }
+  }
+  return true
+}
+
+/* @^goal: DMSG */
+func DirectedMonotonicSubGraphs(pivot Item) (bool) {
+  visited := make(map[int]Item)
+  stack := NewStack()
+  stack.push(pivot)
+  for stack.size() > 0 {
+    i := stack.pop()
+    for _, o := range i.Node().out {
+      if (i.id() >= o.id()) { return false }
+      if (i.Span().Price >= o.Span().Price) { return false }
+      if visited[o.id()] != nil { continue }
+      visited[o.id()] = o
+      stack.push(o)
+    }
+  }
+
+  visited = make(map[int]Item)
+  stack.push(pivot)
+  for stack.size() > 0 {
+    o := stack.pop()
+    for _, i := range o.Node().in {
+      if (o.id() <= i.id()) { return false }
+      if (o.Span().Price <= i.Span().Price) { return false }
+      if visited[i.id()] != nil { continue }
+      visited[i.id()] = i
+      stack.push(i)
+    }
+  }
+
+  return true
+}
+
+/******** [untagged]  */
+
+func PriceBounds(input []util.Input) (bool) {
+  for _, i := range input {
+    if i.Price <= 0 || i.Price >= MaxPrice { return false }
+  }
+  return true
+}
+
+func InputSizeBounds(index int, ss *SpanSet, input []util.Input) (bool) {
+  return (len(input) < math.MaxInt32) &&
+         (index < (math.MaxInt32 - len(input))) &&
+         (index >= 0)
+}
+
+func PurchasableTrio(a Item, b Item, c Item) (bool) {
+  return a.id() < b.id() && b.id() < c.id() && a.Span().Price < b.Span().Price && b.Span().Price < c.Span().Price
+}
+
+/* cannot do this with defining `all`
+func PurchasableTriosOnPaths(all []*Node) (bool) {
+  indexer := func(a, b Item) int {
+  	return int(a.id() - b.id())
+  }
+
+  if len(all) < 3 { return true }
+
+  for i, item1 := range all[ :len(all)-2] {
+    for j, item2 := range all[i+1 : len(all)-1] {
+      for _, item3 := range all[i+j+2 : len(all)] {
+        trio := [3]Item { item1, item2, item3 }
+        slices.SortFunc(trio[:], indexer)
+        c := PurchaseStepwiseReachable(trio[0], trio[1]) && PurchaseStepwiseReachable(trio[1], trio[2])
+        if c != PurchasableTrio(trio[0], trio[1], trio[2]) { return false }
+      }
+    }
+  }
+  return true
+}
+
+func AllPathTriosPurchasable(ss *SpanSet) (bool) {
+  for _, item := range set.all {
+    for _, i := range item.in {
+      if i.id() >= item.id() || i.Span().Price >= item.Span().Price { return false }
+    }
+    for _, o := range item.out {
+      if o.id() <= item.id() || o.Span().Price <= item.Span().Price { return false }
+    }
+  }
+  return true
+}
+*/
+
+func OrderedIntersection(matches []*Span) (bool) {
+  c := len(matches)
+  if c < 2 { return true }
+  for i := range (c - 1) {
+    if matches[i].Price > matches[i+1].Price { return false }
+    if matches[i].Price == matches[i+1].Price {
+      if matches[i].Bound >= matches[i+1].Bound { return false }
+    }
+  }
+  return true
+}
+
+func GraphAnyReachable(a Item, b []Item) (bool) {
+  stack := NewStack()
+  for _, o := range a.Node().out { stack.push(o) }
+  visited := make(map[int]Item)
+  for stack.size() > 0 {
+    i := stack.pop()
+    if slices.Contains(b, i) { return true }
+    visited[i.id()] = i
+    for _, o := range i.Node().out {
+      if visited[o.id()] == nil { stack.push(o) }
+    }
+  }
+  return false
+}
+
+func UniqueTwins(item Item) (bool) {
+  cover := make(map[int]*Twin)
+  for _, ego := range item.Span().twins {
+    if cover[ego.id()] != nil { return false }
+    cover[ego.id()] = ego
+  }
+  return true
+}
+
+/******** [generic] */
+
+func ProxyPurchaseStepwiseReachable(span *Span, proxies []*Span) (bool) {
+  if slices.Contains(proxies, span) { return true }
+
+  threshold := 0
+  for _, s := range proxies { threshold = max(s.Span().Price, threshold) }
+
+  step:
+  for _, o := range span.Node().out {
+    if slices.Contains(proxies, o.Span()) { return true }
+    if o.Span().Price < threshold {
+      span = o.Span()
+      goto step
+    }
+  }
+  return false
+}
+
+func PriceCompatibleItems(a Item, b Item) (bool) {
+  return a.id() < b.id() && a.Span().Price < b.Span().Price
+}
+
+func PriceCompatibleRange(index int, i Item, plow int, phigh int) (bool) {
+  if phigh > MaxPrice { phigh = MaxPrice }
+  return i.id() < index && i.Span().Price < plow && i.Span().Bound > phigh
+}
+
+func MatchIncludes(ss *SpanSet, span *Span) (bool) {
+  low := span.Price
+  x, _ := ss.AllIntersections(low, low)
+  if !slices.Contains(x, span) { return false }
+
+  high := min(MaxPrice, span.Bound)
+  x, _ = ss.AllIntersections(high, high)
+  return slices.Contains(x, span)
+}
+
+type Stack struct {
+  items []Item
+}
+
+func NewStack() (Stack) {
+  return Stack { items: make([]Item, 0) }
+}
+
+func (s *Stack) size() int {
+  return len(s.items)
+}
+
+func (s *Stack) push(i Item) {
+  s.items = append(s.items, i)
+}
+
+func (s *Stack) pop() Item {
+  if len(s.items) == 0 { return nil }
+  i := s.items[len(s.items)-1]
+  s.items = s.items[:len(s.items)-1]
+  return i
+}
