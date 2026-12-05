@@ -207,6 +207,12 @@ associates it with its body. A reference resolves to an abstract-model
 declaration in the same Go source file as the annotation containing the
 reference; declarations may appear before or after their references.
 
+An explicitly typed abstract-model parameter assigns its type to itself and
+all immediately preceding parameters without a type. Every parameter must
+receive a type, so a parameter list cannot end with an untyped parameter.
+For example, `a, b int, c string` declares `a` and `b` as `int` and `c`
+as `string`.
+
 A standalone model reference in an invariant definition or model alias uses
 `<abstraction-invocation>`, without an `@` prefix. Within `<go>` or `<go+>`,
 a model reference must instead use `<abstract-model-call>`, with an `@`

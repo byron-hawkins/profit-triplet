@@ -118,7 +118,7 @@ const MaxPrice = 10000
  */
 
 /* @^HasAlterEgo(span *Span, egoid int):
-       for _, i := range span.twins:
+       for _, i := range span.twins {
          if i.id() == ego { return true }
        }
        return false
@@ -334,7 +334,7 @@ const MaxPrice = 10000
        return i.id() < set.ItemIndex && i.Span().Price < plow && i.Span().Bound > phigh
  */
 
-/* @^MatchIncludes(set *PriceSpanSet, span *Span)
+/* @^MatchIncludes(set *PriceSpanSet, span *Span):
        low := span.Price
        x, _ := set.tree.AllIntersections(low, low)
        if !slices.Contains(x, span) { return false }
@@ -456,7 +456,7 @@ const unbounded = math.MaxInt32
 
 /* @={N *Node}
  * @={S *Node}
- * @={T *Node
+ * @={T *Node}
  */
 type PriceSpanSet struct {
   ItemIndex int
@@ -520,7 +520,7 @@ func (set *PriceSpanSet) NewSpan(input *util.Input) (*Span, error) {
 
 /* @-PriceSpanSet.NewTwin() */
 func (set *PriceSpanSet) NewTwin(input *util.Input, span *Span) (*Twin) {
-	/* @-PriceSpanSet.NewTwin#Construct
+	/* @-PriceSpanSet.NewTwin#Construct:
    *   (+)state[T]: ∪ twin.node
    */
   twin := &Twin { set.NewNode(input.Margin), span }
@@ -532,7 +532,7 @@ func (set *PriceSpanSet) NewTwin(input *util.Input, span *Span) (*Twin) {
 
 /* @-PriceSpanSet.MakeTwin() */
 func (set *PriceSpanSet) MakeTwin(source *Span, span *Span) {
-	/* @-PriceSpanSet.MakeTwin#Construct
+	/* @-PriceSpanSet.MakeTwin#Construct:
    *   (+)state[T]: ∪ source.node
    */
   twin := &Twin { source.node, span }

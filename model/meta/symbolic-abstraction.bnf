@@ -9,7 +9,7 @@
                  <abstract-collection-annotation> |
                  <abstract-collection-model>
 
-<element-annotation> ::= "/* @-" <element-tag> <element-list> <comment-close> <source-newline> <source-line>
+<element-annotation> ::= "/* @-" <element-tag> <element-list> <maybe-space> <comment-close> <source-newline> <source-line>
 <element-tag> ::= <type-prefix> <function> <element-locator>
 <type-prefix> ::= <go-type> "." | ""
 <element-locator> ::= "#" <element-id> | "()"
@@ -33,7 +33,7 @@
 <abstract-model-annotation> ::= "/* @^" <abstraction-name> <maybe-induction-goal> "(" <maybe-abstraction-parameters> ")" <maybe-equivalence-set> ":" <source-newline> <go+> <comment-close>
 <maybe-abstraction-parameters> ::= <abstraction-parameter-list> | ""
 <abstraction-parameter-list> ::= <abstraction-parameter> | <abstraction-parameter> ", " <abstraction-parameter-list>
-<abstraction-parameter> ::= <variable-name> " " <go-type>
+<abstraction-parameter> ::= <variable-name> | <variable-name> " " <go-type>
 <abstraction-invocation> ::= <abstraction-name> "(" <maybe-abstraction-arguments> ")"
 <maybe-abstraction-arguments> ::= <abstraction-argument-list> | ""
 <abstraction-argument-list> ::= <go-expression> | <go-expression> ", " <abstraction-argument-list>

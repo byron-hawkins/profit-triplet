@@ -1,0 +1,249 @@
+package main
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"go/parser"
+	"go/token"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"sort"
+	"strings"
+)
+
+type packageInfo struct {
+	Dir      string
+	GoFiles  []string
+	CgoFiles []string
+}
+
+type diagnostic struct {
+	File    string `json:"file"`
+	Line    int    `json:"line"`
+	Column  int    `json:"column"`
+	Message string `json:"message"`
+}
+
+type annotation struct {
+	File          string         `json:"file"`
+	Line          int            `json:"line"`
+	Column        int            `json:"column"`
+	Kind          string         `json:"kind"`
+	Tag           string         `json:"tag,omitempty"`
+	Labels        []string       `json:"labels,omitempty"`
+	Alias         string         `json:"alias,omitempty"`
+	Model         string         `json:"model,omitempty"`
+	Parameters    []parameter    `json:"parameters,omitempty"`
+	Goal          string         `json:"goal,omitempty"`
+	Equivalence   []string       `json:"equivalence,omitempty"`
+	Collections   []collection   `json:"collections,omitempty"`
+	Qualifiers    *qualifiers    `json:"qualifiers,omitempty"`
+	Invariants    []invariant    `json:"invariants,omitempty"`
+	States        []state        `json:"states,omitempty"`
+	Substitutions []substitution `json:"substitutions,omitempty"`
+}
+
+type collection struct {
+	Kind string `json:"kind"`
+	Name string `json:"name"`
+	Type string `json:"type"`
+}
+
+type parameter struct {
+	Name string `json:"name"`
+	Type string `json:"type"`
+}
+
+type qualifiers struct {
+	Immutable  bool   `json:"immutable,omitempty"`
+	DataModel  string `json:"data_model,omitempty"`
+	Collection string `json:"collection,omitempty"`
+	Interface  string `json:"interface,omitempty"`
+}
+
+type invariant struct {
+	Mode       string `json:"mode"`
+	Role       string `json:"role"`
+	Goal       string `json:"goal,omitempty"`
+	Expression string `json:"expression"`
+}
+
+type state struct {
+	Collection string `json:"collection"`
+	Operator   string `json:"operator"`
+	Operand    string `json:"operand"`
+}
+
+type substitution struct {
+	Index      string              `json:"index"`
+	Values     []substitutionValue `json:"values"`
+	Invariants []invariant         `json:"invariants,omitempty"`
+}
+
+type substitutionValue struct {
+	Name       string `json:"name"`
+	Type       string `json:"type"`
+	Expression string `json:"expression"`
+}
+
+type report struct {
+	Version     int          `json:"version"`
+	GoArgs      []string     `json:"go_args"`
+	Sources     []sourceInfo `json:"sources"`
+	Annotations []annotation `json:"annotations"`
+}
+
+type sourceInfo struct {
+	File   string `json:"file"`
+	SHA256 string `json:"sha256"`
+}
+
+func main() {
+	if err := run(os.Args[1:], os.Stdout, os.Stderr); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+func run(args []string, stdout, stderr io.Writer) error {
+	if len(args) == 0 || args[0] != "lint" {
+		return errors.New("usage: meta lint [-o annotations.json] [go list flags] [packages]")
+	}
+	args = args[1:]
+	var output string
+	var goArgs []string
+	for i := 0; i < len(args); i++ {
+		if args[i] == "-o" {
+			i++
+			if i == len(args) || args[i] == "" {
+				return errors.New("meta lint: -o requires a JSON output path")
+			}
+			output = args[i]
+		} else if strings.HasPrefix(args[i], "-o=") {
+			output = strings.TrimPrefix(args[i], "-o=")
+			if output == "" {
+				return errors.New("meta lint: -o requires a JSON output path")
+			}
+		} else {
+			goArgs = append(goArgs, args[i])
+		}
+	}
+	cmd := exec.Command("go", append([]string{"list", "-json"}, goArgs...)...)
+	var out, errOut bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errOut
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("go list: %w\n%s", err, strings.TrimSpace(errOut.String()))
+	}
+	if errOut.Len() > 0 {
+		fmt.Fprint(stderr, errOut.String())
+	}
+	decoder := json.NewDecoder(&out)
+	files := map[string]bool{}
+	for {
+		var pkg packageInfo
+		if err := decoder.Decode(&pkg); err == io.EOF {
+			break
+		} else if err != nil {
+			return fmt.Errorf("reading go list output: %w", err)
+		}
+		for _, name := range append(pkg.GoFiles, pkg.CgoFiles...) {
+			files[filepath.Join(pkg.Dir, name)] = true
+		}
+	}
+	paths := make([]string, 0, len(files))
+	for path := range files {
+		paths = append(paths, path)
+	}
+	sort.Strings(paths)
+	result := report{Version: 1, GoArgs: goArgs, Sources: []sourceInfo{}, Annotations: []annotation{}}
+	var diagnostics []diagnostic
+	for _, path := range paths {
+		found, problems, hash, err := lintFile(path)
+		if err != nil {
+			return err
+		}
+		result.Annotations = append(result.Annotations, found...)
+		diagnostics = append(diagnostics, problems...)
+		result.Sources = append(result.Sources, sourceInfo{path, hash})
+	}
+	for _, d := range diagnostics {
+		fmt.Fprintf(stderr, "%s:%d:%d: %s\n", d.File, d.Line, d.Column, d.Message)
+	}
+	if len(diagnostics) != 0 {
+		return fmt.Errorf("meta lint: %d annotation error(s)", len(diagnostics))
+	}
+	if output != "" {
+		data, err := json.MarshalIndent(result, "", "  ")
+		if err != nil {
+			return fmt.Errorf("encoding annotation JSON: %w", err)
+		}
+		data = append(data, '\n')
+		if err := os.WriteFile(output, data, 0666); err != nil {
+			return fmt.Errorf("writing %s: %w", output, err)
+		}
+	}
+	fmt.Fprintf(stdout, "meta lint: %d annotation(s) checked\n", len(result.Annotations))
+	return nil
+}
+
+func lintFile(path string) ([]annotation, []diagnostic, string, error) {
+	src, err := os.ReadFile(path)
+	if err != nil {
+		return nil, nil, "", fmt.Errorf("reading %s: %w", path, err)
+	}
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, path, src, parser.ParseComments|parser.AllErrors)
+	if err != nil {
+		return nil, nil, "", fmt.Errorf("parsing Go source %s: %w", path, err)
+	}
+	var found []annotation
+	var diagnostics []diagnostic
+	for _, group := range file.Comments {
+		for _, comment := range group.List {
+			if !looksLikeAnnotation(comment.Text) {
+				continue
+			}
+			pos := fset.Position(comment.Pos())
+			end := bytes.Index(src[pos.Offset+2:], []byte("*/"))
+			if end < 0 {
+				return nil, nil, "", fmt.Errorf("%s:%d:%d: unterminated comment", path, pos.Line, pos.Column)
+			}
+			raw := string(src[pos.Offset : pos.Offset+2+end+2])
+			a, err := parseAnnotation(raw)
+			if err != nil {
+				diagnostics = append(diagnostics, diagnostic{path, pos.Line, pos.Column, err.Error()})
+				continue
+			}
+			a.File, a.Line, a.Column = path, pos.Line, pos.Column
+			if a.Kind == "element" {
+				after := src[pos.Offset+len(raw):]
+				if !bytes.HasPrefix(after, []byte("\n")) && !bytes.HasPrefix(after, []byte("\r\n")) {
+					diagnostics = append(diagnostics, diagnostic{path, pos.Line, pos.Column, "element annotation must be followed by a source newline"})
+					continue
+				}
+				if len(after) <= 1 || (bytes.HasPrefix(after, []byte("\r\n")) && len(after) <= 2) {
+					diagnostics = append(diagnostics, diagnostic{path, pos.Line, pos.Column, "element annotation must be followed by a source line"})
+					continue
+				}
+			}
+			found = append(found, a)
+		}
+	}
+	return found, diagnostics, fmt.Sprintf("%x", sha256.Sum256(src)), nil
+}
+
+func looksLikeAnnotation(text string) bool {
+	if !strings.HasPrefix(text, "/*") {
+		return false
+	}
+	body := strings.TrimLeft(text[2:], " \t")
+	if strings.HasPrefix(text, "/* @") {
+		return true
+	}
+	return len(body) >= 2 && body[0] == '@' && strings.ContainsRune("-+^=", rune(body[1]))
+}
