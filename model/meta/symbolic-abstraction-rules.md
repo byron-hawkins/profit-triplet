@@ -265,6 +265,14 @@ and stop immediately; make no further proof progress or proof claim. If a
 proof outcome is required, report `UNKNOWN`, not `REFUTED`. If the graph
 cannot be checked, do not assume it is acyclic or proceed with the proof.
 
+## Return-statement conditions
+
+An element annotation directly attached to a Go `return` statement must not
+contain a postcondition. A postcondition on a return statement is a
+specification error; report it and fail evaluation. This does not prohibit
+function-level postconditions or loop-head postconditions on an exit caused
+by a return.
+
 ## Loop-head conditions
 
 For an annotation labeled `loophead`, evaluate its preconditions once per
