@@ -30,22 +30,21 @@ type diagnostic struct {
 }
 
 type annotation struct {
-	File          string         `json:"file"`
-	Line          int            `json:"line"`
-	Column        int            `json:"column"`
-	Kind          string         `json:"kind"`
-	Tag           string         `json:"tag,omitempty"`
-	Labels        []string       `json:"labels,omitempty"`
-	Alias         string         `json:"alias,omitempty"`
-	Model         string         `json:"model,omitempty"`
-	Parameters    []parameter    `json:"parameters,omitempty"`
-	Goal          string         `json:"goal,omitempty"`
-	Equivalence   []string       `json:"equivalence,omitempty"`
-	Collections   []collection   `json:"collections,omitempty"`
-	Qualifiers    *qualifiers    `json:"qualifiers,omitempty"`
-	Invariants    []invariant    `json:"invariants,omitempty"`
-	States        []state        `json:"states,omitempty"`
-	Substitutions []substitution `json:"substitutions,omitempty"`
+	File         string         `json:"file"`
+	Line         int            `json:"line"`
+	Column       int            `json:"column"`
+	Kind         string         `json:"kind"`
+	Tag          string         `json:"tag,omitempty"`
+	Labels       []string       `json:"labels,omitempty"`
+	Alias        string         `json:"alias,omitempty"`
+	SummaryLabel string         `json:"summary_label,omitempty"`
+	Models       []modelBinding `json:"models,omitempty"`
+	Goal         string         `json:"goal,omitempty"`
+	Equivalence  []string       `json:"equivalence,omitempty"`
+	Collections  []collection   `json:"collections,omitempty"`
+	Qualifiers   *qualifiers    `json:"qualifiers,omitempty"`
+	Invariants   []invariant    `json:"invariants,omitempty"`
+	States       []state        `json:"states,omitempty"`
 }
 
 type collection struct {
@@ -54,16 +53,14 @@ type collection struct {
 	Type string `json:"type"`
 }
 
-type parameter struct {
-	Name string `json:"name"`
-	Type string `json:"type"`
+type modelBinding struct {
+	Source      string `json:"source"`
+	Constructor string `json:"constructor"`
 }
 
 type qualifiers struct {
-	Immutable  bool   `json:"immutable,omitempty"`
-	DataModel  string `json:"data_model,omitempty"`
-	Collection string `json:"collection,omitempty"`
-	Interface  string `json:"interface,omitempty"`
+	Immutable bool   `json:"immutable,omitempty"`
+	Interface string `json:"interface,omitempty"`
 }
 
 type invariant struct {
@@ -77,18 +74,6 @@ type state struct {
 	Collection string `json:"collection"`
 	Operator   string `json:"operator"`
 	Operand    string `json:"operand"`
-}
-
-type substitution struct {
-	Index      string              `json:"index"`
-	Values     []substitutionValue `json:"values"`
-	Invariants []invariant         `json:"invariants,omitempty"`
-}
-
-type substitutionValue struct {
-	Name       string `json:"name"`
-	Type       string `json:"type"`
-	Expression string `json:"expression"`
 }
 
 type report struct {
@@ -160,7 +145,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 		paths = append(paths, path)
 	}
 	sort.Strings(paths)
-	result := report{Version: 1, GoArgs: goArgs, Sources: []sourceInfo{}, Annotations: []annotation{}}
+	result := report{Version: 2, GoArgs: goArgs, Sources: []sourceInfo{}, Annotations: []annotation{}}
 	var diagnostics []diagnostic
 	for _, path := range paths {
 		found, problems, hash, err := lintFile(path)

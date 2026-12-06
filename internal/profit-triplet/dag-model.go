@@ -17,7 +17,7 @@ func NewSpanSet() (*SpanSet) {
   return &SpanSet{ set: make([]*Span, 0) }
 }
 
-/* @+interval.SearchTree[*Span,int] */
+/* @+interval.SearchTree[*Span,int]: accessor */
 func (ss *SpanSet) AllIntersections(a, b int) ([]*Span, bool) {
   m := make([]*Span, 0)
   for _, s := range ss.set {
@@ -28,7 +28,7 @@ func (ss *SpanSet) AllIntersections(a, b int) ([]*Span, bool) {
   return m, len(m) > 0
 }
 
-/* @+interval.SearchTree[*Span,int] */
+/* @+interval.SearchTree[*Span,int]: accessor */
 func (ss *SpanSet) Find(a, b int) (*Span, bool) {
   for _, s := range ss.set {
     if s.Price == a && s.Bound == b {
@@ -38,7 +38,7 @@ func (ss *SpanSet) Find(a, b int) (*Span, bool) {
   return nil, false
 }
 
-/* @+interval.SearchTree[*Span,int] */
+/* @+interval.SearchTree[*Span,int]: accessor */
 func (ss *SpanSet) ContainsBound(a, b int) (bool) {
   for _, s := range ss.set {
     if s.Price == a && s.Bound == b {
@@ -48,7 +48,7 @@ func (ss *SpanSet) ContainsBound(a, b int) (bool) {
   return false
 }
 
-/* @+interval.SearchTree[*Span,int] */
+/* @+interval.SearchTree[*Span,int]: accessor */
 func (ss *SpanSet) ContainsItem(id int) (bool) {
   for _, s := range ss.set {
     if s.id() == id {
@@ -58,7 +58,7 @@ func (ss *SpanSet) ContainsItem(id int) (bool) {
   return false
 }
 
-/* @+interval.SearchTree[*Span,int]:
+/* @+interval.SearchTree[*Span,int]: modification
  *   (?)pre-condition: s.Price < s.Bound && a == s.Price && b == s.Bound
  *   (?)pre-condition: !slices.Contains(ss.set, s)
  */
@@ -67,7 +67,7 @@ func (ss *SpanSet) Insert(a, b int, s *Span) (error) {
   slices.SortFunc(ss.set, compare_items); return nil
 }
 
-/* @+interval.SearchTree[*Span,int]:
+/* @+interval.SearchTree[*Span,int]: modification
  *   (?)post-condition: !set.Contains(a, b)
  */
 func (ss *SpanSet) Delete(a, b int) {
@@ -81,8 +81,6 @@ func (ss *SpanSet) Delete(a, b int) {
     }
   })
 }
-
-/******** TreeUniqueSpans [TUS] */
 
 /* @^goal: TUS */
 func TreeUniqueSpans(ss *SpanSet) (bool) {
@@ -102,9 +100,7 @@ func TreeExcludesTwins(ss *SpanSet, span *Span) (bool) {
   return true
 }
 
-/******** [LRGR] */
-
-/* @^goal:LRGR */
+/* @^goal: LRGR */
 func LesserRootsGraphReachable(roots []Item, i Item) (bool) {
   for _, root := range roots {
     if root.id() < i.id() && root.Span().Price < i.Span().Price {
@@ -161,8 +157,6 @@ func HasAlterEgoAt(ss *SpanSet, ego *Span) (bool) {
   return HasAlterEgo(span, ego.id())
 }
 
-/******** GreaterRootsGraphUnreachable [GRGU] */
-
 /* @^goal: GRGU */
 func GreaterRootsGraphUnreachable(roots []Item, i Item) (bool) {
   for _, root := range roots {
@@ -173,7 +167,8 @@ func GreaterRootsGraphUnreachable(roots []Item, i Item) (bool) {
   return true
 }
 
-/******** MinimalPriceCompatibleIntersection [MPCI] */
+// TODO: might want this later:
+// (?)post-condition[MPCG]: func() bool { for _, i := range set.roots { if PriceCompatibleItems(i, item) { return false } }; return true }()
 
 /* @^goal: MPCI */
 func MinimalPriceCompatibleIntersection(ss *SpanSet, matches []*Span, item Item) (bool) {
@@ -191,8 +186,6 @@ func MinimalPriceCompatibleIntersection(ss *SpanSet, matches []*Span, item Item)
   }
   return true
 }
-
-/******** DirectedMonotonicGraph [DMG]  */
 
 /* @^goal: DMG */
 func DirectedMonotonicGraph(roots []Item) (bool) {
@@ -263,8 +256,7 @@ func PurchasableTrio(a Item, b Item, c Item) (bool) {
   return a.id() < b.id() && b.id() < c.id() && a.Span().Price < b.Span().Price && b.Span().Price < c.Span().Price
 }
 
-/* cannot do this with defining `all`
-func PurchasableTriosOnPaths(all []*Node) (bool) {
+func PurchasableTriosOnPaths(all []Item) (bool) {
   indexer := func(a, b Item) int {
   	return int(a.id() - b.id())
   }
@@ -284,18 +276,17 @@ func PurchasableTriosOnPaths(all []*Node) (bool) {
   return true
 }
 
-func AllPathTriosPurchasable(ss *SpanSet) (bool) {
-  for _, item := range set.all {
-    for _, i := range item.in {
+func AllPathTriosPurchasable(all []Item) (bool) {
+  for _, item := range all {
+    for _, i := range item.Node().in {
       if i.id() >= item.id() || i.Span().Price >= item.Span().Price { return false }
     }
-    for _, o := range item.out {
+    for _, o := range item.Node().out {
       if o.id() <= item.id() || o.Span().Price <= item.Span().Price { return false }
     }
   }
   return true
 }
-*/
 
 func OrderedIntersection(matches []*Span) (bool) {
   c := len(matches)

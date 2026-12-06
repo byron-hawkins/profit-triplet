@@ -30,7 +30,7 @@ func TestLintElementAndModelForms(t *testing.T) {
 		"/* @-Class.Method() */\nfunc method() {}\n" +
 		"/* @-Function#Statement */\nfunc statement() {}\n" +
 		"/* @-Function#Statement: call */\nfunc call() {\n/* @-Function#return */\nreturn\n}\n" +
-		"/* @^foo(a, b int):\nreturn a == b\n*/\nfunc model() {}\n"
+		"/* @^goal: TUS <=> {X,Y} */\nfunc model() {}\n"
 	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -44,15 +44,14 @@ func TestLintElementAndModelForms(t *testing.T) {
 	if found[0].Tag != "Class.Method()" || found[1].Tag != "Function#Statement" ||
 		found[2].Tag != "Function#Statement" || len(found[2].Labels) != 1 || found[2].Labels[0] != "call" ||
 		found[3].Tag != "Function#return" ||
-		len(found[4].Parameters) != 2 || found[4].Parameters[0] != (parameter{"a", "int"}) ||
-		found[4].Parameters[1] != (parameter{"b", "int"}) {
+		found[4].Goal != "TUS" || len(found[4].Equivalence) != 2 {
 		t.Fatalf("incorrect parsed annotations: %+v", found)
 	}
 }
 
 func TestLintReportsInvalidAndContinues(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "sample.go")
-	source := "package sample\n/* @== as N */\nvar x int\n/* @-F()  */\nfunc F() {}\n/* @={N int} */\ntype Node int\n"
+	source := "package sample\n/* @== immutable */\nvar x int\n/* @-F()  */\nfunc F() {}\n/* @={N int} */\ntype Node int\n"
 	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +83,7 @@ func TestRunPackageDiscoveryAndJSON(t *testing.T) {
 	dir := t.TempDir()
 	for name, content := range map[string]string{
 		"go.mod":         "module example.test/sample\n\ngo 1.25.0\n",
-		"sample.go":      "package sample\n/* @={N int} */\ntype Node int\n/* @^foo(a, b int):\nreturn a == b\n*/\nfunc F() {}\n",
+		"sample.go":      "package sample\n/* @={N int} */\ntype Node int\n/* @^goal: TUS */\nfunc F() {}\n/* @+Node: constructor */\nfunc New() int { return 0 }\n/* @-F#X: model{x as New()} */\nvar x int\n",
 		"sample_test.go": "package sample\n/* @-F() */\nfunc F() {}\n",
 	} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0600); err != nil {
@@ -111,11 +110,11 @@ func TestRunPackageDiscoveryAndJSON(t *testing.T) {
 	if err := json.Unmarshal(data, &result); err != nil {
 		t.Fatal(err)
 	}
-	if result.Version != 1 || len(result.Sources) != 1 || len(result.Sources[0].SHA256) != 64 ||
-		len(result.Annotations) != 2 || result.Annotations[0].Collections[0].Name != "N" ||
-		len(result.Annotations[1].Parameters) != 2 ||
-		result.Annotations[1].Parameters[0] != (parameter{"a", "int"}) ||
-		result.Annotations[1].Parameters[1] != (parameter{"b", "int"}) {
+	if result.Version != 2 || len(result.Sources) != 1 || len(result.Sources[0].SHA256) != 64 ||
+		len(result.Annotations) != 4 || result.Annotations[0].Collections[0].Name != "N" ||
+		result.Annotations[1].Goal != "TUS" || result.Annotations[2].SummaryLabel != "constructor" ||
+		len(result.Annotations[3].Models) != 1 ||
+		result.Annotations[3].Models[0] != (modelBinding{"x", "New()"}) {
 		t.Fatalf("unexpected report: %+v", result)
 	}
 }

@@ -1,9 +1,6 @@
 package main
 
-import (
-	"strings"
-	"testing"
-)
+import "testing"
 
 func TestAnnotations(t *testing.T) {
 	tests := []struct {
@@ -12,9 +9,9 @@ func TestAnnotations(t *testing.T) {
 		kind string
 	}{
 		{"collection", "/* @={I *Item}\n * @=[L int]\n */", "collection"},
+		{"collection inline multiline close", "/* @={I *Item}\n * @=[L int] */", "collection"},
 		{"collection inline", "/* @={I *Item} */", "collection"},
 		{"field immutable", "/* @== immutable */", "collection-model"},
-		{"field instantiation", "/* @== ItemSet as N under PriceScope */", "collection-model"},
 		{"field interface", "/* @== under PriceScope */", "collection-model"},
 		{"element bare", "/* @-Item.Link()*/", "element"},
 		{"element method", "/* @-Class.Method()*/", "element"},
@@ -33,16 +30,18 @@ func TestAnnotations(t *testing.T) {
 		{"element labels", "/* @-Item.Link#Step: call, predicate*/", "element"},
 		{"element state", "/* @-Set.Add#Step: call\n *   (?)pre-condition[T]: x != nil\n *   (+)state[N]: ∪ x\n */", "element"},
 		{"element inline alias", "/* @-F(): alias func F() int { return 1 } */", "element"},
-		{"data model", "/* @+interval.Tree[V,R]: data-model ItemSet []V */", "data-model"},
-		{"summary", "/* @+interval.Tree[V,R].Find(a R, b R):\n *   alias func (t *Tree[V,R]) Find(a, b R) (V, bool) { return nil, false }\n *   (?)pre-condition: a < b\n */", "summary"},
-		{"abstract model", "/* @^Name[T](node *Node, xs []Item) <=> {X,Y}:\nreturn @Other(node) && len(xs) > 0\n */", "abstract-model"},
-		{"separately typed parameters", "/* @^foo(a int, b int):\nreturn a == b\n*/", "abstract-model"},
-		{"grouped parameters", "/* @^foo(a, b int):\nreturn a == b\n */", "abstract-model"},
-		{"abstract expression", "/* @^Name(x int):\nx > 0\n*/", "abstract-model"},
-		{"quoted extension", "/* @^Name(x string):\nx == \"@literal\"\n*/", "abstract-model"},
-		{"unicode identifiers", "/* @^Δ[α](π int):\nreturn @Έλεγχος(π)\n*/", "abstract-model"},
-		{"comment marker string", "/* @^Name(x string):\nx == \"/*\"\n*/", "abstract-model"},
-		{"substitution", "/* @+T.F(): alias func F() int { return %x }\n *   %values[0]:\n *   %x int: 1\n *     (?)pre-condition: true\n */", "summary"},
+		{"data model", "/* @+interval.Tree[*Span,int]: data-model */", "summary"},
+		{"constructor", "/* @+interval.Tree[*Span,int]: constructor */", "summary"},
+		{"accessor", "/* @+interval.Tree[*Span,int]: accessor */", "summary"},
+		{"modification", "/* @+interval.Tree[*Span,int]: modification\n *   (?)pre-condition: a < b\n */", "summary"},
+		{"goal", "/* @^goal: TUS <=> {X, Y} */", "goal"},
+		{"goal unicode", "/* @^goal: α */", "goal"},
+		{"inline model", "/* @-F#return: model{fresh.tree as NewSpanSet()} */", "element"},
+		{"model list", "/* @-F#X: call\n * model{x[0] as New(f(1), T(2))}\n * model{y as NewOther()}\n *   (?)pre-condition: x.{model}.field > 0\n */", "element"},
+		{"model separator in string", `/* @-F#X: model{x[" as "] as New(" as ")} */`, "element"},
+		{"summary newline close", "/* @+T: accessor \n */", "summary"},
+		{"projection in string", `/* @-F#X: alias x == ".{model}" */`, "element"},
+		{"inline multiline close", "/* @+T: accessor\n *   (?)pre-condition: x > 0 */", "summary"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -64,7 +63,9 @@ func TestInvalidAnnotations(t *testing.T) {
 		{"collection missing brace", "/* @={I *Item */"},
 		{"collection on same line", "/* @={I *Item} @={J *Item} */"},
 		{"collection wrong close", "/* @={I *Item}*/"},
+		{"multiline collection wrong close", "/* @={I *Item}\n * @=[L int]*/"},
 		{"invalid qualifier", "/* @== immutable under I */"},
+		{"old field instantiation", "/* @== ItemSet as N under PriceScope */"},
 		{"element method extra space", "/* @-Class.Method()  */"},
 		{"element statement dot and trailing space", "/* @-Function.Statement */"},
 		{"element statement dot", "/* @-Function.Statement*/"},
@@ -78,15 +79,27 @@ func TestInvalidAnnotations(t *testing.T) {
 		{"state malformed", "/* @-F#X:\n *   (+)state[S] ∪ x\n */"},
 		{"state invalid operand", "/* @-F#X:\n *   (+)state[S]: ∪ x +\n */"},
 		{"state model call", "/* @-F#X:\n *   (+)state[S]: ∪ @M()\n */"},
+		{"state call", "/* @-F#X:\n *   (+)state[S]: ∪ f(x)\n */"},
+		{"state conversion", "/* @-F#X:\n *   (+)state[S]: ∪ T(x)\n */"},
+		{"state nested call", "/* @-F#X:\n *   (+)state[S]: ∪ x[f()]\n */"},
+		{"state assignment", "/* @-F#X:\n *   (+)state[S]: ∪ func() int { x = 1; return x }\n */"},
+		{"state projection", "/* @-F#X:\n *   (+)state[S]: ∪ x.{model}\n */"},
+		{"model source call", "/* @-F#X: model{f() as New()} */"},
+		{"model selector constructor", "/* @-F#X: model{x as obj.New()} */"},
+		{"model noncall constructor", "/* @-F#X: model{x as New} */"},
+		{"model no separator", "/* @-F#X: model{x New()} */"},
+		{"model after invariant", "/* @-F#X:\n *   (?)pre-condition: true\n * model{x as New()}\n */"},
+		{"model line trailing space", "/* @-F#X:\n * model{x as New()} \n * model{y as New()}\n */"},
+		{"goal brackets", "/* @^goal: [TUS] */"},
+		{"goal missing space", "/* @^goal:TUS */"},
+		{"goal extra space", "/* @^goal: TUS  */"},
+		{"goal invalid equivalence", "/* @^goal: TUS <=> {X,  Y} */"},
+		{"old data model", "/* @+T: data-model ItemSet []V */"},
+		{"old summary", "/* @+T.F(): alias F() */"},
+		{"old model call", "/* @-F#X: alias @M(x) */"},
+		{"old substitution", "/* @-F#X: alias F()\n *   %values[0]:\n *   %x int: 1\n */"},
 		{"wrong indentation", "/* @-F#X:\n * (?)pre-condition: true\n */"},
-		{"bad body", "/* @^M(x int):\nif x {\n */"},
-		{"invalid model call", "/* @^M(x int):\nreturn @M\n */"},
-		{"bad model header", "/* @^M(x int)\nreturn true\n */"},
-		{"trailing untyped parameter", "/* @^foo(a int, b):\nreturn true\n */"},
-		{"all untyped parameters", "/* @^foo(a, b):\nreturn true\n */"},
-		{"bad parameter separator", "/* @^foo(a,b int):\nreturn true\n */"},
-		{"invalid parameter type", "/* @^foo(a, b int +):\nreturn true\n */"},
-		{"empty substitution", "/* @+T.F(): alias F()\n *   %values[1]:\n */"},
+		{"old abstract model", "/* @^M(x int):\nreturn true\n */"},
 		{"unknown annotation", "/* @? hello */"},
 	}
 	for _, tt := range tests {
@@ -109,48 +122,28 @@ func TestParsedDetails(t *testing.T) {
 	}
 }
 
-func TestParsedModelAndCollectionQualifiers(t *testing.T) {
-	a, err := parseAnnotation("/* @^Name[T](node *Node, xs []Item):\nreturn true\n*/")
+func TestParsedModelAndGoal(t *testing.T) {
+	a, err := parseAnnotation("/* @-F#X: model{fresh.tree as NewSpanSet()}\n * model{x as New(f(1))}\n */")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(a.Parameters) != 2 || a.Parameters[0] != (parameter{"node", "*Node"}) ||
-		a.Parameters[1] != (parameter{"xs", "[]Item"}) {
-		t.Fatalf("parameters = %+v", a.Parameters)
+	if len(a.Models) != 2 || a.Models[0] != (modelBinding{"fresh.tree", "NewSpanSet()"}) ||
+		a.Models[1] != (modelBinding{"x", "New(f(1))"}) {
+		t.Fatalf("models = %+v", a.Models)
 	}
-	a, err = parseAnnotation("/* @== ItemSet as N under PriceScope */")
+	a, err = parseAnnotation("/* @^goal: TUS <=> {X, Y} */")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if a.Qualifiers == nil || a.Qualifiers.DataModel != "ItemSet" ||
-		a.Qualifiers.Collection != "N" || a.Qualifiers.Interface != "PriceScope" {
-		t.Fatalf("qualifiers = %+v", a.Qualifiers)
-	}
-}
-
-func TestParsedGroupedParameterTypes(t *testing.T) {
-	a, err := parseAnnotation("/* @^foo(a, b int, c string, d, e Pair[int, string]):\nreturn true\n*/")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(a.Parameters) != 5 || a.Parameters[0] != (parameter{"a", "int"}) ||
-		a.Parameters[1] != (parameter{"b", "int"}) || a.Parameters[2] != (parameter{"c", "string"}) ||
-		a.Parameters[3] != (parameter{"d", "Pair[int, string]"}) ||
-		a.Parameters[4] != (parameter{"e", "Pair[int, string]"}) {
-		t.Fatalf("parameters = %+v", a.Parameters)
+	if a.Goal != "TUS" || len(a.Equivalence) != 2 || a.Equivalence[0] != "X" || a.Equivalence[1] != "Y" {
+		t.Fatalf("goal = %+v", a)
 	}
 }
 
 func TestRewriteExtensions(t *testing.T) {
-	input := `@M("%x", "@not-a-call", %x) // @comment` + "\n"
-	got := rewriteExtensions(input)
-	if !strings.Contains(got, `M("%x", "@not-a-call", x) // @comment`) {
-		t.Fatalf("rewrote literals or comment: %q", got)
-	}
-	if got := rewriteExtensions(`return @M(a %b, %x)`); got != `return M(a %b, x)` {
-		t.Fatalf("rewrote modulo operator: %q", got)
-	}
-	if got := rewriteExtensions(`return %π`); got != `return π` {
-		t.Fatalf("did not rewrite unicode variable: %q", got)
+	input := `x.{model}.field == ".{model}" && y.{model} != nil // z.{model}`
+	want := `x.__meta_model.field == ".{model}" && y.__meta_model != nil // z.{model}`
+	if got := rewriteExtensions(input); got != want {
+		t.Fatalf("rewrite = %q, want %q", got, want)
 	}
 }
