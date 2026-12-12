@@ -12,7 +12,8 @@
                  <summary-annotation> |
                  <goal-annotation> |
                  <abstract-collection-annotation> |
-                 <abstract-collection-model>
+                 <abstract-model> |
+                 <field-qualifier-annotation>
 
 <element-annotation> ::= "/* @-" <element-tag> <element-list> <maybe-space> <comment-close> <source-newline> <source-line>
 <element-tag> ::= <type-prefix> <function> <element-locator>
@@ -26,7 +27,7 @@
 <element-label> ::= "predicate" | "panic" | "loophead" | "call"
 <source-line> ::= (a single line of source code in the golang program)
 
-<summary-annotation> ::= "/* @+" <go-type> <relates> <summary-element-list> <maybe-space> <comment-close>
+<summary-annotation> ::= "/* @+" <data-model-name> <relates> <summary-element-list> <maybe-space> <comment-close>
 <summary-element-list> ::= <summary-label> <maybe-summary-invariant-list>
 <summary-label> ::= "data-model" | "constructor" | "modification" | "accessor"
 
@@ -38,18 +39,21 @@
 <abstract-set> ::= "@={" <abstract-data-structure> "}"
 <abstract-list> ::= "@=[" <abstract-data-structure> "]"
 <abstract-data-structure> ::= <abstract-collection-name> " " <go-type>
-<abstract-collection-model> ::= "/* @== " <abstract-collection-qualifiers> " */"
-<abstract-collection-qualifiers> ::= <abstract-immutable> | <abstract-interface>
-<abstract-immutable> ::= "immutable"
-<abstract-interface> ::= "under " <go-interface>
 <collection-close> ::= " */" | <source-newline> <spaces> "*/"
+<abstract-model> ::= "/* @== " <maybe-identifier> "as " <data-model-name> " */"
+<maybe-identifier> ::= <go-line-variable> " " | ""
+
+<field-qualifier-annotation> ::= "/* @= " <variable-qualification> " */"
 
 <maybe-summary-invariant-list> ::= <summary-invariant-list> | ""
 <summary-invariant-list> ::= <summary-invariant> | <summary-invariant> <summary-invariant-list>
 <summary-invariant> ::= <newline> "  " <invariant>
-<invariant> ::= <invariant-mode> <invariant-role> <maybe-induction-goal> ": " <go>
+<invariant> ::= <invariant-mode> <invariant-role> <maybe-induction-goal> ": " <go> | <variable-qualifier>
 <invariant-mode> ::= "(!)" | "(?)"
 <invariant-role> ::= "pre-condition" | "post-condition"
+<variable-qualifier> ::= "(=) " <variable-qualification> ": " <go-variable>
+<variable-qualification> ::= "singular" | "immutable" | <abstract-interface>
+<abstract-interface> ::= "under " <go-interface>
 
 <maybe-state-list> ::= <state-list> | ""
 <state-list> ::= <state> | <state> <state-list>
@@ -76,31 +80,23 @@
 <maybe-space> ::= " " | ""
 <comment-close> ::= "*/" | <source-newline> <spaces> "*/"
 
-<go> ::= (free-form inline golang, non-empty, excluding newline and "*/",
-          where the model projection form `.{model}` selects the summary model,
-          which can be identified by a <summary-annotation> with label "data-model")
-<go-type> ::= (any valid single-line golang reference to an existing type, i.e., defined elsewhere)
-<go-interface> ::= (name of any golang interface in scope)
-<go-expression> ::= (a valid golang expression with the following limitations:
-                     - identifiers must occur in the scope of the invocation
-                     - no side effects or variable assignments are allowed
-                       - all function calls of any kind, along with panic, are prohibited
-                       - conversions of the form `T(x)` are prohibited to avoid ambiguity
-                     - every dot-dereferenced pointer must be proven non-nil,
-                       otherwise analysis stops with an "unknown value flow" error
-                     - summary selector form `.{model}` is prohibited
-                     - every subscripted variable must be resolved to the same kind of collection
-                       on all value flow paths, limited to base kinds { array, slice, map }, where:
-                       - array size and slice length may differ per value flow path
-                       - array/slice subscript(s) must resolve within bounds per path
-                       - missing map values resolve to the map value type's zero value
-                       - any resolution failure results in "unknown value flow")
-<function-signature> ::= (a non-trivial golang function signature)
-<summary-invocation> ::= (simple invocation of a package level function F, where:
-                          - F must have a <summary-annotation> labeled "constructor"
-                          - arguments to F are valid golang expressions to be resolved in scope)
-<element-id> ::= (an arbitrarily chosen name, referring to the <source-line> of the enclosing <element-annotation>)
-<induction-goal-tag> ::= (alpha-numeric identifier)
+(* import from symbolic-kinds.md *)
+<go>
+<go-type>
+<go-interface>
+<go-expression>
+<go-variable>
+<go-line-variable>
+<function-signature>
+<summary-invocation>
+<element-id>
+<induction-goal-tag>
+
+(* defined in symbolic-semantics.md *)
+<variable-qualification>
+- "singular"
+- "immutable"
+<abstract-interface>
 
 (* TODO: may at some point prefer proper BNF for <go-expression>:
       <access-path> ::= <identifier> | <access-path> "." <identifier>
