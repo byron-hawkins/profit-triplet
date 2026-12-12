@@ -13,7 +13,7 @@
                  <goal-annotation> |
                  <abstract-collection-annotation> |
                  <abstract-model> |
-                 <field-qualifier-annotation>
+                 <field-access-annotation>
 
 <element-annotation> ::= "/* @-" <element-tag> <element-list> <maybe-space> <comment-close> <source-newline> <source-line>
 <element-tag> ::= <type-prefix> <function> <element-locator>
@@ -40,20 +40,26 @@
 <abstract-list> ::= "@=[" <abstract-data-structure> "]"
 <abstract-data-structure> ::= <abstract-collection-name> " " <go-type>
 <collection-close> ::= " */" | <source-newline> <spaces> "*/"
+
+<role-declaration-annotation> ::= "/* @== roles: {" <role-declaration-list> "} */"
+<role-declaration-list> ::= <role-name> | <role-name> "," <maybe-space> | ""
+
 <abstract-model> ::= "/* @== " <maybe-identifier> "as " <data-model-name> " */"
 <maybe-identifier> ::= <go-line-variable> " " | ""
 
-<field-qualifier-annotation> ::= "/* @= " <variable-qualification> " */"
+<field-access-annotation> ::= "/* @= " <read-access-constraints> <maybe-write-access-constraints> " */"
+<read-access-constraints> ::= "read" <maybe-access-constraint-list>
+<maybe-write-access-constraints> ::= "," <maybe-space> "write" <maybe-access-constraint-list> | ""
+<maybe-access-constraint-list> ::= " {" <access-constraint-list> "}" | ""
+<access-constraint-list> ::= <role-name> | <role-name> <access-constraint-list>
 
 <maybe-summary-invariant-list> ::= <summary-invariant-list> | ""
 <summary-invariant-list> ::= <summary-invariant> | <summary-invariant> <summary-invariant-list>
 <summary-invariant> ::= <newline> "  " <invariant>
-<invariant> ::= <invariant-mode> <invariant-role> <maybe-induction-goal> ": " <go> | <variable-qualifier>
+<invariant> ::= <invariant-mode> <invariant-role> <maybe-induction-goal> ": " <go> | <role-transition>
 <invariant-mode> ::= "(!)" | "(?)"
 <invariant-role> ::= "pre-condition" | "post-condition"
-<variable-qualifier> ::= "(=) " <variable-qualification> ": " <go-variable>
-<variable-qualification> ::= "singular" | "immutable" | <abstract-interface>
-<abstract-interface> ::= "under " <go-interface>
+<role-transition> ::= "(=)role: " <go-variable> " is " <role-name>
 
 <maybe-state-list> ::= <state-list> | ""
 <state-list> ::= <state> | <state> <state-list>
@@ -93,10 +99,10 @@
 <induction-goal-tag>
 
 (* defined in symbolic-semantics.md *)
-<variable-qualification>
-- "singular"
-- "immutable"
 <abstract-interface>
+<role-declaration-list>
+<access-constraint-list>
+<role-transition>
 
 (* TODO: may at some point prefer proper BNF for <go-expression>:
       <access-path> ::= <identifier> | <access-path> "." <identifier>

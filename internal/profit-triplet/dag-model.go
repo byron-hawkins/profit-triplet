@@ -95,7 +95,7 @@ func TreeUniqueSpans(ss *SpanSet) (bool) {
 func TreeExcludesTwins(ss *SpanSet, span *Span) (bool) {
   if !slices.Contains(ss.set, span) { return false }
   for _, ego := range span.twins {
-    if ss.ContainsItem(ego.id()) { return false }
+    if ss.containsItem(ego.id()) { return false }
   }
   return true
 }

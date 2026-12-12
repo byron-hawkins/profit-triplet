@@ -43,12 +43,13 @@ func (self *Node) String() string {
 	return fmt.Sprintf("%v: %v in[%v] x out [%v]", self.index, self.Margin, edges(self.in), edges(self.out))
 }
 
+/* @== roles: {fresh, attached, detached, twinned} */
 type Span struct {
-  node *Node
-	twins []*Twin
+  node *Node    /* @= read */
+	twins []*Twin /* @= read */
 
-  Price int /* @= immutable */
-  Bound int
+  Price int /* @= read */
+  Bound int /* @= read, write {detached} */
 }
 
 func (self *Span) String() string {
@@ -72,7 +73,9 @@ func (self *Twin) id() int { return self.node.index }
 func (self *Twin) Node() *Node { return self.node }
 func (self *Twin) Span() *Span { return self.span }
 
-/* @-Span.Link() */
+/* @-Span.Link()
+ *   (=)role: span is detached
+ */
 func (span *Span) Link(proxy Item) {
   /* @-Span.Link#Truncate:
    *   (?)pre-condition: span.Bound > proxy.Span().Price
@@ -151,6 +154,7 @@ func (set *PriceSpanSet) newNode(margin int) (*Node) {
 func (set *PriceSpanSet) newSpan(input *util.Input) (*Span, error) {
 	/* @-PriceSpanSet.newSpan#Construct:
    *   (+)state[S]: ∪ span.node
+   *   (=)role: span is fresh
    */
   span := &Span { set.newNode(input.Margin), make([]*Twin, 0), input.Price, unbounded }
   set.all = append(set.all, span)
@@ -158,6 +162,7 @@ func (set *PriceSpanSet) newSpan(input *util.Input) (*Span, error) {
    *   (!)pre-condition[TUS]: !set.containsItem(item)
    *   (?)post-condition[TUS]: e != nil || slices.Contains(set.tree.{model}, span)
    *   (?)post-condition[MPCI]: e != nil || MatchIncludes(set.tree.{model}, span)
+   *   (=)role: span is attached
    */
   e := set.tree.Insert(input.Price, unbounded, span)
 	/* @-PriceSpanSet.newSpan#return */
@@ -180,7 +185,8 @@ func (set *PriceSpanSet) newTwin(input *util.Input, span *Span) (*Twin) {
 }
 
 /* @-PriceSpanSet.makeTwin()
- * (=)immutable: span
+ *   (=)role: source is twinned
+ *   (=)role: span is attached
  */
 func (set *PriceSpanSet) makeTwin(source *Span, span *Span) {
   last := len(set.all)-1
@@ -198,12 +204,13 @@ func (set *PriceSpanSet) makeTwin(source *Span, span *Span) {
 
 	/* @-PriceSpanSet.makeTwin#Construct:
    *   (+)state[T]: ∪ source.node
+   *   (=)role: source is zombie
    */
   twin := &Twin { source.node, span }
   set.all = append(set.all, twin)
   span.twins = append(span.twins, twin)
-  span.twins = append(span.twins, source.twins...)
-  for _, incoming := range source.node.in {
+  span.twins = append(span.twins, twin.twins...)
+  for _, incoming := range twin.node.in {
     index := -1
     for i, o := range incoming.Node().out {
       if o.id() == twin.id() {
@@ -256,7 +263,7 @@ func printPriceSpan(base int, bound int, span *Span) error {
  */
 func (set *PriceSpanSet) String() string {
 	lines := []string { fmt.Sprintf("• PriceSpanSet:") }
-	set.tree.InOrderTraverse(printPriceSpan)
+	set.tree.InOrderTraverse(printPriceSpan)  // TODO: how to capture `lines`?
 	return strings.Join(lines, "\n")
 }
 
@@ -304,10 +311,14 @@ func (set *PriceSpanSet) graphStep(input *util.Input) {
 		/* @-PriceSpanSet.graphStep#Splice: call
      *   (?)post-condition[TUS]: HasAlterEgo(match, item.id())
      *   (?)post-condition[TUS]: TreeExcludesTwins(set, match)
+     *   (=)role: item is twinned
      */
     item = set.newTwin(input, tail)
   } else {
     var e error
+    /* @-PriceSpanSet.graphStep#InputDistinct
+     *  (=)role: item is attached
+     */
     item, e = set.newSpan(input)
     if e != nil {
       fmt.Println("Error: failed to insert a new Span for input ", input.Price, " @ ", input.Margin)
@@ -321,7 +332,7 @@ func (set *PriceSpanSet) graphStep(input *util.Input) {
   if len(matches) > 0 {
 	  /* @-PriceSpanSet.graphStep#EachMatch: loophead, predicate
      *   (?)pre-condition[LRGR]: ExcludedReachProxy(set.tree.{model}, matches, item)
-     *   (=)immutable: match
+     *   (=)role: match is attached
      */
 		for _, match := range matches {
 	    /* @-PriceSpanSet.graphStep#FauxMatch: predicate */
@@ -340,6 +351,7 @@ func (set *PriceSpanSet) graphStep(input *util.Input) {
 				/* @-PriceSpanSet.graphStep#matchProxy: call
          *   (?)post-condition: match.Bound == input.Price
          *   (?)post-condition: HasAlterEgoAt(set.tree.{model}, match)
+         *   (=)role: item is attached
          */
 				e = set.matchProxy(match, item)   // S => T: matchProxy never performs T ∪ i | i ∈ ∅
 				/* @-PriceSpanSet.graphStep#MatchReplaceErrorCheck: predicate */
@@ -412,40 +424,38 @@ func (set *PriceSpanSet) graphStep(input *util.Input) {
 // - an element of set.tree cannot have its bound modified
 
 /* @-PriceSpanSet.matchProxy()
- *   (=)immutable: match
+ *   (=)role: match is attached
  */
 func (set *PriceSpanSet) matchProxy(match *Span, proxy Item) (error) {
 	/* @-PriceSpanSet.matchProxy#Delete: call
    *   (!)pre-condition[TUS]: TreeExcludesTwins(set, match)
    *   (+)state[S]: \ match.node
+   *   (=)role: match is detached
    */
 	set.tree.Delete(match.Span().Price, match.Span().Bound)
-  detached := match
-  // cycle: match -> inactive
-  // cycle: detached -> active
   /* @-PriceSpanSet.matchProxy#FindSameInterval: call */
-	existing, twinned := set.tree.Find(detached.Price, proxy.Span().Price)
+	existing, twinned := set.tree.Find(match.Price, proxy.Span().Price)
 	/* @-PriceSpanSet.matchProxy#Link: call
-   *   (?)pre-condition: !twinned || (existing.Span().Bound - existing.Span().Price) < (detached.Span().Bound - detached.Span().Price)
+   *   (?)pre-condition: !twinned || (existing.Span().Bound - existing.Span().Price) < (match.Span().Bound - match.Span().Price)
    *   (!)pre-condition[LRGR]: TwinsProxied(existing, proxy)
-   *   (?)post-condition[LRGR]: TwinsProxied(detached, proxy)
+   *   (?)post-condition[LRGR]: TwinsProxied(match, proxy)
    */
-  detached.Link(proxy)
+  match.Link(proxy)
 	/* @-PriceSpanSet.matchProxy#CheckSameInterval: predicate */
 	if twinned {
-		/* @-PriceSpanSet.matchProxy#makeTwin: call */
-    set.makeTwin(detached, existing)
+		/* @-PriceSpanSet.matchProxy#makeTwin: call
+     *   (=)role: match is twinned
+     *   (=)role: existing is attached
+     */
+    set.makeTwin(match, existing)
 	  /* @-PriceSpanSet.matchProxy#ElideSameInterval */
     return nil
   } else {
-    match = detached
-    // cycle: detached -> inactive
-    // cycle: match -> active
-
 		/* @-PriceSpanSet.matchProxy#Insert: call
      *   (?)pre-condition[TUS]: !set.containsItem(match)
      *   (?)pre-condition[TUS]: match != proxy
      *   (+)state[S]: ∪ match.node
+     *   (=)role: match is attached
      */
 		return set.tree.Insert(match.Price, match.Bound, match)
 	}
