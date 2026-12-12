@@ -13,7 +13,8 @@
                  <goal-annotation> |
                  <abstract-collection-annotation> |
                  <abstract-model> |
-                 <field-access-annotation>
+                 <field-access-annotation> |
+                 <role-declaration-annotation>
 
 <element-annotation> ::= "/* @-" <element-tag> <element-list> <maybe-space> <comment-close> <source-newline> <source-line>
 <element-tag> ::= <type-prefix> <function> <element-locator>
@@ -41,8 +42,9 @@
 <abstract-data-structure> ::= <abstract-collection-name> " " <go-type>
 <collection-close> ::= " */" | <source-newline> <spaces> "*/"
 
-<role-declaration-annotation> ::= "/* @== roles: {" <role-declaration-list> "} */"
-<role-declaration-list> ::= <role-name> | <role-name> "," <maybe-space> | ""
+<role-declaration-annotation> ::= "/* @== roles: {" <maybe-role-declaration-list> "} */"
+<maybe-role-declaration-list> ::= <role-declaration-list> | ""
+<role-declaration-list> ::= <role-name> | <role-name> "," <maybe-space> <role-declaration-list>
 
 <abstract-model> ::= "/* @== " <maybe-identifier> "as " <data-model-name> " */"
 <maybe-identifier> ::= <go-line-variable> " " | ""
@@ -51,7 +53,7 @@
 <read-access-constraints> ::= "read" <maybe-access-constraint-list>
 <maybe-write-access-constraints> ::= "," <maybe-space> "write" <maybe-access-constraint-list> | ""
 <maybe-access-constraint-list> ::= " {" <access-constraint-list> "}" | ""
-<access-constraint-list> ::= <role-name> | <role-name> <access-constraint-list>
+<access-constraint-list> ::= <role-name> | <role-name> "," <maybe-space> <access-constraint-list>
 
 <maybe-summary-invariant-list> ::= <summary-invariant-list> | ""
 <summary-invariant-list> ::= <summary-invariant> | <summary-invariant> <summary-invariant-list>

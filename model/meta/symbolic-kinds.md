@@ -50,9 +50,9 @@ a valid golang expression with the following limitations:
 
 **Grammar Locator:**
 
-a golang identifier within the annotated statement that represents (1) a variable
-declaration, or in any function declaration (2) a parameter declaration, or in a
-member function declaration (3) the receiver
+a golang identifier within the annotated statement that represents (1) a variable declaration,
+(2) a golang expression involing at most a `.` chain, or in any function declaration (3) a
+parameter declaration, or in a member function declaration (4) the receiver
 
 ### <go-line-variable> A golang variable declaration (right-annotated)
 
@@ -64,7 +64,7 @@ either a local variable declaration or a struct field declaration, where:
   - in a loop head or body, semantics apply to each iteration separately
 - any appearance of this token on a multi-scope line causes analysis failure
 
-### <> A golang function signature
+### <function-signature> A golang function signature
 
 **Grammar Locator:**
 
