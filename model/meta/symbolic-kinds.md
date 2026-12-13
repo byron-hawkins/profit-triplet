@@ -50,9 +50,10 @@ a valid golang expression with the following limitations:
 
 **Grammar Locator:**
 
-a golang identifier within the annotated statement that represents (1) a variable declaration,
-(2) a golang expression involing at most a `.` chain, or in any function declaration (3) a
-parameter declaration, or in a member function declaration (4) the receiver
+a golang instance selector within the annotated statement that represents (1) a variable
+declaration, (2) a golang identifier, (3) a golang selector chained from an identifier
+exclusively with `.`, or in any function declaration (4) a parameter declaration, or in
+a member function declaration (5) the receiver
 
 ### <go-line-variable> A golang variable declaration (right-annotated)
 

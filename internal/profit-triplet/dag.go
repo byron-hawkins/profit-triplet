@@ -199,8 +199,7 @@ func (set *PriceSpanSet) makeTwin(source *Span, span *Span) {
   }
   if last < len(set.all) { panic(fmt.Sprintf("Failed to locate source span %v in PriceSpanSet.all", source.id())) }
 
-  // cycle: source -> inactive
-  // cycle: twin -> fresh
+  span.twins = append(span.twins, source.twins...)
 
 	/* @-PriceSpanSet.makeTwin#Construct:
    *   (+)state[T]: ∪ source.node
@@ -209,7 +208,6 @@ func (set *PriceSpanSet) makeTwin(source *Span, span *Span) {
   twin := &Twin { source.node, span }
   set.all = append(set.all, twin)
   span.twins = append(span.twins, twin)
-  span.twins = append(span.twins, twin.twins...)
   for _, incoming := range twin.node.in {
     index := -1
     for i, o := range incoming.Node().out {
@@ -250,11 +248,15 @@ func (from *Twin) Enable(to Item) {
 	to.Node().in = append(to.Node().in, from)
 }
 
+type PriceSpanString struct {
+  lines []string
+}
+
 /* @-printPriceSpan():
  *   (=)immutable: span
  */
-func printPriceSpan(base int, bound int, span *Span) error {
-  lines = append(lines, fmt.Sprintf("• %v", span))
+func (s *PriceSpanString) add(base int, bound int, span *Span) error {
+  s.lines = append(s.lines, fmt.Sprintf("• %v", span))
   return nil
 }
 
@@ -262,9 +264,10 @@ func printPriceSpan(base int, bound int, span *Span) error {
  *   (=)singular: set
  */
 func (set *PriceSpanSet) String() string {
-	lines := []string { fmt.Sprintf("• PriceSpanSet:") }
-	set.tree.InOrderTraverse(printPriceSpan)  // TODO: how to capture `lines`?
-	return strings.Join(lines, "\n")
+	s := &PriceSpanString { make([]string, 0, set.tree.Size()) }
+  s.lines = append(s.lines, fmt.Sprintf("• PriceSpanSet:"))
+	set.tree.InOrderTraverse(s.add)
+	return strings.Join(s.lines, "\n")
 }
 
 /* @-PriceSpanSet.GraphWalk():

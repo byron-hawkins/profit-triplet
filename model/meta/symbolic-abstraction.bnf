@@ -13,7 +13,7 @@
                  <goal-annotation> |
                  <abstract-collection-annotation> |
                  <abstract-model> |
-                 <field-access-annotation> |
+                 <access-annotation> |
                  <role-declaration-annotation>
 
 <element-annotation> ::= "/* @-" <element-tag> <element-list> <maybe-space> <comment-close> <source-newline> <source-line>
@@ -49,7 +49,7 @@
 <abstract-model> ::= "/* @== " <maybe-identifier> "as " <data-model-name> " */"
 <maybe-identifier> ::= <go-line-variable> " " | ""
 
-<field-access-annotation> ::= "/* @= " <read-access-constraints> <maybe-write-access-constraints> " */"
+<access-annotation> ::= "/* @= " <read-access-constraints> <maybe-write-access-constraints> " */"
 <read-access-constraints> ::= "read" <maybe-access-constraint-list>
 <maybe-write-access-constraints> ::= "," <maybe-space> "write" <maybe-access-constraint-list> | ""
 <maybe-access-constraint-list> ::= " {" <access-constraint-list> "}" | ""
@@ -101,11 +101,14 @@
 <induction-goal-tag>
 
 (* defined in symbolic-semantics.md *)
-<abstract-interface>
+<abstract-model>
 <role-declaration-list>
+<access-annotation>
 <access-constraint-list>
 <role-transition>
 
-(* TODO: may at some point prefer proper BNF for <go-expression>:
+(* TODO:
+   - may at some point prefer proper BNF for <go-expression>:
       <access-path> ::= <identifier> | <access-path> "." <identifier>
-   otherwise it can allow expandable sub-expressions which are highly undesirable *)
+     otherwise it can allow expandable sub-expressions which are highly undesirable
+   - also may want an <abstract-interface> at some point *)
