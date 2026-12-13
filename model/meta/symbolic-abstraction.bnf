@@ -104,10 +104,12 @@
 
 (* defined in symbolic-semantics.md *)
 <abstract-model>
+<role-declaration-annotation>
 <role-declaration-list>
 <access-annotation>
 <access-constraint-list>
 <role-transition>
+<summary-annotation>
 
 (* TODO:
    - may at some point prefer proper BNF for <go-expression>:

@@ -7,8 +7,25 @@ Associates <data-model-name> with the specified identifier occurring in the righ
 - <go-line-variable> indicates which identifier among multiple occurring in the line
 - absence of <go-line-variable> implies the sole declarative identifier occurring in the line
   - raise analysis error if multiple identifiers occur in the line
+- at any assignment to a variable having an abstract model:
+  - if the new value is fresh, a parallel fresh model instance should be created and associated
+  - if `nil` is the new value, a `nil` model should be associated
+    - access to a `nil` model results in analysis error
+  - otherwise the model associated (earlier) with the new value is sticky, associated now to both variables
 
-### <role-declaration-list> Role declaration
+### <role-declaration-annotation> Role declaration
+
+**Semantics**
+
+Associates a set of role names with a golang type, with two unrelated forms:
+- top-annotation is allowed only above the associated golang type declaration; contains no reference type
+- free-annotation must be followed by a blank line, and must name a reference type
+A <role-declaration-annotation> is unique per style per golang type; if multiple annotations of the same
+style apply to the same golang type, raise analysis error.
+- a type alias `TA` of type `T` is considered to be a different type
+  - at a cast from one to the other, an explicit role transition may be required to maintain coherence
+
+### <role-declaration-list> Role declaration list
 
 **Semantics**
 
@@ -58,10 +75,15 @@ Additional interpretation points:
 
 **Semantics**
 
-Immediate application on the annotated <go-variable> (call it the RAV) explicitly changes its <role-name>.
-- for delcarative identifiers only, and for no other case, assignment is temporally designated to occur
-  after the RAV has entered scope, but before the RAV has become the operand of any semantic effect
-Further role propagation occurs tacitly at dataflow transition points involving the RAV:
+Immediate application on the annotated <go-variable> (call it the RAV) explicitly changes its <role-name>,
+and is temporally designated to occur prior to semantic effects within the annotated line.
+- in the special case of delcarative identifiers
+  - role application occurs after the RAV has entered scope.
+  - an initial write is always allowed, even where a read-only role is explicitly applied
+- annotation form determines how the role is applied:
+  - where `&v` is specified, the role applies to the RAV pointer itself
+  - otherwise the role applies to any direct (non-transitive) access through the RAV pointer
+Beyond the annotated line, further role propagation may occur tacitly at dataflow transitions:
 - at a call to a function defined within compilation scope, its annotation must explicitly specify a role
   for the receiver/parameter corresponding to the RAV, and that role must match the RAV at the call site
 - at an assignment where an RAV is the destination:
@@ -71,6 +93,11 @@ Further role propagation occurs tacitly at dataflow transition points involving 
   - if the destination is a freshly declared pointer (by default having role "undefined"), role is sticky
   - a pointer destination having a role must already match the RAV
 - a pointer declared in a loop ar in its head is evaluated per iteration, as if the loop were unrolled
+- any possible conflict between incoming role application resullts in analysis error, including:
+  - conflict between explicit and implicit roles
+  - conflict between multiple implicit roles
+- access rules are sticky and progressively applied across all implicit role transitions
+  - conflict between incoming access rules resolves to the lowest common denominator
 Once a role has transitioned to a variable having a distinct identifier, no further correlation between
 the two is performed implicitly (only as subsequent dataflow directly requires it).  Additional cases:
 - taking the address of a role-assigned pointer variable/field raises analysis error
@@ -78,3 +105,13 @@ the two is performed implicitly (only as subsequent dataflow directly requires i
 - qualification of the RAV with reference operator `&`:
   - permitted only where the RAV is a pointer to a type having a reference-style <role-declaration-list>
   - indicates that corresponding access constraints are applied to the RAV pointer itself
+
+###  <summary-annotation>
+
+**Semantics**
+
+For a given type of `data-model`, only one `constructor` for a given parameter type combination is allowed.
+- when a fresh instance of the model is created, it must use the `constructor` having matching parameters
+Where access rules apply to a `data-model`:
+- label `modification` corresponds to `write` access
+- label `accessor` correspondis to `read` access

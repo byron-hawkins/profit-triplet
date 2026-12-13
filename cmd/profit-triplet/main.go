@@ -25,7 +25,7 @@ func main() {
 	input := util.Generate(itemcount)
 
   /* @-main#FreshSet:
-   *   (=)role: set is singular */
+   *   (=)role: &set is singular */
    */
  	set := dag.NewPriceSpanSet() /* @= read */
  	set.GraphWalk(input)
