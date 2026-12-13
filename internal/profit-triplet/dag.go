@@ -276,7 +276,7 @@ func (set *PriceSpanSet) String() string {
  *   (?)pre-condition: set.ItemIndex > 0 || len(set.tree.{model}) == 0
  *   (?)post-condition: PurchasableTriosOnPaths(set.all)
  *   (?)post-condition: AllPathTriosPurchasable(set.all)
- *   (=)singular: set
+ *   (=)role: &set is singular
  */
 func (set *PriceSpanSet) GraphWalk(input []util.Input) {
 	/* @-PriceSpanSet.GraphWalk#EachInput: loophead, predicate

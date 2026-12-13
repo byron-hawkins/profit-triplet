@@ -7,6 +7,8 @@ import (
 	"demo/profit-triplet/pkg/util"
 )
 
+/* @== roles: &PriceSpanSet {singular} */
+
 /* @+ActivePriceTree: data-model */
 type SpanSet struct {
   set []*Span

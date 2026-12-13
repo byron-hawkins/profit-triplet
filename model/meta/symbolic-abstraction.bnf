@@ -42,7 +42,8 @@
 <abstract-data-structure> ::= <abstract-collection-name> " " <go-type>
 <collection-close> ::= " */" | <source-newline> <spaces> "*/"
 
-<role-declaration-annotation> ::= "/* @== roles: {" <maybe-role-declaration-list> "} */"
+<role-declaration-annotation> ::= "/* @== roles: " <maybe-reference-type> "{" <maybe-role-declaration-list> "} */"
+<maybe-reference-type> ::= "&" <go-type> " " | ""
 <maybe-role-declaration-list> ::= <role-declaration-list> | ""
 <role-declaration-list> ::= <role-name> | <role-name> "," <maybe-space> <role-declaration-list>
 
@@ -61,7 +62,8 @@
 <invariant> ::= <invariant-mode> <invariant-role> <maybe-induction-goal> ": " <go> | <role-transition>
 <invariant-mode> ::= "(!)" | "(?)"
 <invariant-role> ::= "pre-condition" | "post-condition"
-<role-transition> ::= "(=)role: " <go-variable> " is " <role-name>
+<role-transition> ::= "(=)role: " <maybe-reference-operator> <go-variable> " is " <role-name>
+<maybe-reference-operator> ::= "&" | ""
 
 <maybe-state-list> ::= <state-list> | ""
 <state-list> ::= <state> | <state> <state-list>
