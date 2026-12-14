@@ -9,21 +9,26 @@ import (
 
 /* @== roles: &PriceSpanSet {singular} */
 
-/* @+ActivePriceTree: data-model */
+/* @+ActivePriceTree: data-model
+ *   (=)binding: interval.SearchTree[*Span,int]
+ */
 type SpanSet struct {
   set []*Span
+  compare func()
 }
 
-/* @+ActivePriceTree: constructor */
-func NewSpanSet() (*SpanSet) {
-  return &SpanSet{ set: make([]*Span, 0) }
+/* @+ActivePriceTree: constructor
+ *   (=)binding: interval.NewSearchTree[*Span,int](func())
+ */
+func NewSpanSet(compare func()) (*SpanSet) {
+  return &SpanSet{ set: make([]*Span, 0), compare: compare }
 }
 
 /* @+ActivePriceTree: accessor */
 func (ss *SpanSet) AllIntersections(a, b int) ([]*Span, bool) {
   m := make([]*Span, 0)
   for _, s := range ss.set {
-    if s.Price <= b && s.Bound >= a {
+    if ss.compare(s.Price, b) <= 0 && ss.compare(s.Bound, a) >= 0 {
       m = append(m, s)
     }
   }
@@ -33,7 +38,7 @@ func (ss *SpanSet) AllIntersections(a, b int) ([]*Span, bool) {
 /* @+ActivePriceTree: accessor */
 func (ss *SpanSet) Find(a, b int) (*Span, bool) {
   for _, s := range ss.set {
-    if s.Price == a && s.Bound == b {
+    if ss.compare(s.Price, a) == 0 && ss.compare(s.Bound, b) == 0 {
       return s, true
     }
   }
@@ -43,7 +48,7 @@ func (ss *SpanSet) Find(a, b int) (*Span, bool) {
 /* @+ActivePriceTree: accessor */
 func (ss *SpanSet) containsBound(a, b int) (bool) {
   for _, s := range ss.set {
-    if s.Price == a && s.Bound == b {
+    if ss.compare(s.Price, a) == 0 && ss.compare(s.Bound, b) == 0 {
       return true
     }
   }
@@ -75,7 +80,7 @@ func (ss *SpanSet) Insert(a, b int, s *Span) (error) {
 func (ss *SpanSet) Delete(a, b int) {
   ss.set = slices.Collect( func(yield func(*Span) bool) {
     for _, s := range ss.set {
-      if s.Price != a || s.Bound != b {
+      if ss.compare(s.Price, a) != 0 || ss.compare(s.Bound, b) != 0 {
         if !yield(s) {
           return
         }

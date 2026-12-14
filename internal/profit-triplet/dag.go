@@ -108,7 +108,7 @@ type PriceSpanSet struct {
   ItemIndex int
   roots []Item
   all []Item
-  tree *interval.SearchTree[*Span,int]   /* @== as ActivePriceTree */
+  tree *interval.SearchTree[*Span,int]
 }
 
 func (set *PriceSpanSet) contains(span *Span) bool {

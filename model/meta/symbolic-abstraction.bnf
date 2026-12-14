@@ -12,7 +12,6 @@
                  <summary-annotation> |
                  <goal-annotation> |
                  <abstract-collection-annotation> |
-                 <abstract-model> |
                  <access-annotation> |
                  <role-declaration-annotation>
 
@@ -29,7 +28,10 @@
 <source-line> ::= (a single line of source code in the golang program)
 
 <summary-annotation> ::= "/* @+" <data-model-name> <relates> <summary-element-list> <maybe-space> <comment-close>
-<summary-element-list> ::= <summary-label> <maybe-summary-invariant-list>
+<summary-element-list> ::= <summary-label> <maybe-summary-binding-list> <maybe-summary-invariant-list>
+<maybe-summary-binding-list> ::= <summary-binding-list> | ""
+<summary-binding-list> ::= <summary-binding> | <summary-binding> <summary-binding-list>
+<summary-binding> ::= <newline> "  (=)binding: " <function-signature>
 <summary-label> ::= "data-model" | "constructor" | "modification" | "accessor"
 
 <goal-annotation> ::= "/* @^goal: " <induction-goal-tag> <maybe-equivalence-set> " */"
@@ -46,9 +48,6 @@
 <maybe-reference-type> ::= "&" <go-type> " " | ""
 <maybe-role-declaration-list> ::= <role-declaration-list> | ""
 <role-declaration-list> ::= <role-name> | <role-name> "," <maybe-space> <role-declaration-list>
-
-<abstract-model> ::= "/* @== " <maybe-identifier> "as " <data-model-name> " */"
-<maybe-identifier> ::= <go-line-variable> " " | ""
 
 <access-annotation> ::= "/* @= " <read-access-constraints> <maybe-write-access-constraints> " */"
 <read-access-constraints> ::= "read" <maybe-access-constraint-list>
@@ -103,7 +102,7 @@
 <induction-goal-tag>
 
 (* defined in symbolic-semantics.md *)
-<abstract-model>
+<summary-binding>
 <role-declaration-annotation>
 <role-declaration-list>
 <access-annotation>

@@ -1,17 +1,23 @@
 
-### <abstract-model>
+### <summary-binding>
 
 **Semantics**
 
-Associates <data-model-name> with the specified identifier occurring in the right-annotated line, where:
+Binds the enclosing <summary-annotation> with a golang type or member function, according to `label`:
+- `data-model`:
+- `constructor`:
+- `modification`:
+- `accessor`:
+
 - <go-line-variable> indicates which identifier among multiple occurring in the line
 - absence of <go-line-variable> implies the sole declarative identifier occurring in the line
   - raise analysis error if multiple identifiers occur in the line
 - at any assignment to a variable having an abstract model:
-  - if the new value is fresh, a parallel fresh model instance should be created and associated
   - if `nil` is the new value, a `nil` model should be associated
     - access to a `nil` model results in analysis error
-  - otherwise the model associated (earlier) with the new value is sticky, associated now to both variables
+  - else the *incoming* model association of the new value transfers to the destination variable, where:
+    - at a multiple assignment, *incoming* is a snapshot taken prior to semantic effects of the assignments
+    - where multiple antecedent paths may bring differing source instances, *incoming* is likewise conditional
 
 ### <role-declaration-annotation> Role declaration
 
@@ -110,8 +116,11 @@ the two is performed implicitly (only as subsequent dataflow directly requires i
 
 **Semantics**
 
+Every `data-model` must have a unique name within compile scope, accounting for its containing package
 For a given type of `data-model`, only one `constructor` for a given parameter type combination is allowed.
-- when a fresh instance of the model is created, it must use the `constructor` having matching parameters
+- at a call to a constructor out of compile scope, use the model `constructor` having matching parameters
+- at an initialization of struct `S`, use the model `constructor` taking `S*` as a parameter
+- at a `new` statement, use the no-arg model `constructor`
 Where access rules apply to a `data-model`:
 - label `modification` corresponds to `write` access
 - label `accessor` correspondis to `read` access
