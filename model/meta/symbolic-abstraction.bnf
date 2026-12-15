@@ -16,9 +16,8 @@
                  <role-declaration-annotation>
 
 <element-annotation> ::= "/* @-" <element-tag> <element-list> <maybe-space> <comment-close> <source-newline> <source-line>
-<element-tag> ::= <type-prefix> <function> <element-locator>
+<element-tag> ::= <type-prefix> <scope-qualified-function> <element-locator>
 <type-prefix> ::= <go-type> "." | ""
-<function> ::= <function-name> | <function-signature>
 <element-locator> ::= "#" <element-id> | "()"
 <element-list> ::= <relates> <maybe-singleton-elements> <maybe-summary-invariant-list> <maybe-state-list> | ""
 <maybe-singleton-elements> ::= <singleton-elements> | ""
@@ -32,7 +31,7 @@
 <maybe-summary-binding-list> ::= <summary-binding-list> | ""
 <summary-binding-list> ::= <summary-binding> | <summary-binding> <summary-binding-list>
 <summary-binding> ::= <newline> "  (=)binding: " <summary-binding-source>
-<summary-binding-source> ::= <go-type> | "initializer" | <function-signature> | ""
+<summary-binding-source> ::= <go-type> | "initializer" | <method-name> | ""
 <summary-label> ::= "data-model" | "constructor" | "modification" | "accessor"
 
 <goal-annotation> ::= "/* @^goal: " <induction-goal-tag> <maybe-equivalence-set> " */"
@@ -93,7 +92,7 @@
 <go-expression>
 <go-variable>
 <go-line-variable>
-<function-signature>
+<scope-qualified-function>
 <summary-invocation>
 <element-id>
 <induction-goal-tag>

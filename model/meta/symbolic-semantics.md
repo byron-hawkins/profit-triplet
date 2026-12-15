@@ -8,8 +8,7 @@ Associates a set of role names with a golang type, with two unrelated forms:
 - free-annotation must be followed by a blank line, and must name a reference type
 A <role-declaration-annotation> is unique per style per golang type; if multiple annotations of the same
 style apply to the same golang type, raise analysis error.
-- a type alias `TA` of type `T` is considered to be a different type
-  - at a cast from one to the other, an explicit role transition may be required to maintain coherence
+- a type alias is resolved directly to the original type (recursively) as syntactic sugar
 
 ### <role-declaration-list> Role declaration list
 
@@ -22,6 +21,8 @@ A comma-separated list of role names having two distinct forms:
 - reference-style: associated with the internally specified type `T`, where every local and global
   pointer-typed variable `T*` in compilation scope bears exactly one role at any given code location
   - each local or global variable declaration of type `T*` must have an <access-annotation>
+  - notice that a struct field cannot itself carry a reference-style role (inapplicable semantics)
+    - a local or global pointer having a struct field as target can have a reference-style role
 Additional interpretation points:
 - Ambiguity in role, for example at a control flow junction where role changed on a proper subset of
   multiple incoming paths, result in analysis failure.
@@ -119,33 +120,31 @@ Where access rules apply to a `data-model`:
 Binds the enclosing <summary-annotation> with a golang type or member function, according to `label`:
 - `data-model`: specifies an abstract model of the top-annotated type `M`, to be instantiated in parallel
   with each instance of the named type `T`.
+  - any `T` that cannot be resolved to a golang type, including a missing `T`, raises analysis error
   - at most one <summary-annotation> with label `data-model` can be associated with any golang type `T`
     - an alias of `T` is considered to be the same type, per golang semantics
   - construction of `M` instances is bound by <summary-annotation> having the `constructor` label
   - program interaction with `M` instances is governed by the other labels
 - `constructor`: specifies that when the named form of `T` construction occurs, a parallel instance of `M`
   is to be constructed using the top-annotated function.
+  - implicit reference to a constructor of `T` is not allowed and raises analysis error
   - freshness of the named form of `T` is by contract, not to be evaluated by analysis (out of scope)
   - keyword `initializer` refers implicitly to built-in `new` and all forms of inline initializer list
+    - a zero-initialized struct is considered to have an empty initializer list, and hence is included
     - such a bound `M` function must take only `T*` as a parameter, and must not modify it.
     - return type is always `M`; for correlation with `new(T)` in the program, analysis implicitly adds `*`
   - otherwise parameters in the `T` constructor and the top-annotated function must be compatible, and no
     modification to those arguemnts is allowed.
   - in all named forms, the top-annotated function returns `M` matching the constructed `T` (or `M*` for `T*`)
 - `modification`: specifies that the named `T` member function requires `write` access and for analysis
-  purposes should be replaced with the top-annotated function; parameters must be compatible. If no member
-  of `T` is named, an identical signature on type `T` is implied.
+  purposes should be replaced with the top-annotated function; parameters must be compatible.
+  - if no member of `T` is named, the method of `T` with matching name is implied.
+  - return type `M.m.R` of bound method `M.m` must be a transformation of `T.m.R` returned by bound `T.m`
+    - `M.m.R` is `M` only if `T.m.R` is `T`
+    - if `T.m.R` is primitive, `M.m.R` must be primitive and convertible to it
+    - else descend struct fields or iterate array elements, applying these cases recursively
 - `accessor`: identical to `modification`, but requiring only `read` access.
-For each distinct constructor and method of type `T`, at most one <summary-annotation> may bind it
+For each constructor and method of type `T`, at most one <summary-annotation> may bind it, Conversely,
+analysis over a partially bound `T` should proceed as if binding were complete. If for any invocation of a
+`T` method `m`, where a model `M` has been asssociated but no has no binding for `m`, raise analysis error
 
--------
-
-1. **Partially fixed:** Model bindings now treat aliases as the same type, but `role declarations` still treat them as different. Go permits assignment between `*T` and `*TA` without a cast, so that distinction needs flow rules if intended.
-
-2. Agreed: **BNF need not express that correlation**. My concern is only that the semantics doesn’t yet say how an omitted `data-model` or constructor binding is inferred—or when it is an error.
-
-3. **Fixed** for `T` and `*T`: `projection resolution` now accounts for pointer receivers.
-
-4. **Fixed:** `The uniqueness rule` covers competing constructor and method summaries.
-
-5. **Partially fixed:** Nil pointers are covered. But `var v T` creates a **zero-valued**, not undefined, `T`; the rules don’t yet specify how its model is constructed. This also arises for zero-initialized elements, such as `make([]T, 2)`.
