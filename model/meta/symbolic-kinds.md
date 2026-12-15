@@ -8,12 +8,13 @@
 
 free-form inline golang, non-empty, excluding newline and "*/", where:
 - model projection form `.{model}` selects the summary model as follows:
-  - resolve the receiver type of `.{model}` to type `T`,
+  - resolve the receiver type of `.{model}` to type `T`, removing any `*` but accounting for its starness
   - obtain the <data-model-name> `M` from the matching <summary-annotation> `A`, where:
     - <summary-label> of `A` is `data-model`
     - a <summary-binding-source> of `A` matches `T`
     - analysis fails if no such `data-model` can be found
   - resolve `.{model}` to the instance of `M` that has been associated by its <summary-binding>
+    - in case of `T` starness, translated operations apply to `M*`
 
 ### <go-type> A golang type reference
 

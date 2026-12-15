@@ -105,6 +105,9 @@ constructors and methods with synthetic variants. Semantics, specified as <summa
   - where a pointer `T*` is assigned, its matching `M*` becomes associated with the destination
   - where a struct `T` is copied, a copy of `M` becomes associated with the destination
   - where an instance of `T` becomes unreachable and eligible for gargage collection, so does its bound `M`
+  - where an instance of `T*` is cast to type `C*` having a different `data-model`, raise analysis error
+  - where an instance of `T*` is `nil`, so is the bound `M*`
+  - where an instance of `T` is undefined, so is its bound `M`
 Where access rules apply to a `data-model`:
 - label `modification` corresponds to `write` access
 - label `accessor` correspondis to `read` access
@@ -115,17 +118,34 @@ Where access rules apply to a `data-model`:
 
 Binds the enclosing <summary-annotation> with a golang type or member function, according to `label`:
 - `data-model`: specifies an abstract model of the top-annotated type `M`, to be instantiated in parallel
-  with each instance of the named type `T`. Construction of `M` instances is bound by <summary-annotation>
-  having the `constructor` label. Program interaction with `M` instances is governed by the other labels.
+  with each instance of the named type `T`.
+  - at most one <summary-annotation> with label `data-model` can be associated with any golang type `T`
+    - an alias of `T` is considered to be the same type, per golang semantics
+  - construction of `M` instances is bound by <summary-annotation> having the `constructor` label
+  - program interaction with `M` instances is governed by the other labels
 - `constructor`: specifies that when the named form of `T` construction occurs, a parallel instance of `M`
   is to be constructed using the top-annotated function.
+  - freshness of the named form of `T` is by contract, not to be evaluated by analysis (out of scope)
   - keyword `initializer` refers implicitly to built-in `new` and all forms of inline initializer list
     - such a bound `M` function must take only `T*` as a parameter, and must not modify it.
+    - return type is always `M`; for correlation with `new(T)` in the program, analysis implicitly adds `*`
   - otherwise parameters in the `T` constructor and the top-annotated function must be compatible, and no
     modification to those arguemnts is allowed.
-  - in all cases, the top-annotated function returns `M` matching the constructed `T` (or `M*` for `T*`)
+  - in all named forms, the top-annotated function returns `M` matching the constructed `T` (or `M*` for `T*`)
 - `modification`: specifies that the named `T` member function requires `write` access and for analysis
   purposes should be replaced with the top-annotated function; parameters must be compatible. If no member
   of `T` is named, an identical signature on type `T` is implied.
 - `accessor`: identical to `modification`, but requiring only `read` access.
+For each distinct constructor and method of type `T`, at most one <summary-annotation> may bind it
 
+-------
+
+1. **Partially fixed:** Model bindings now treat aliases as the same type, but `role declarations` still treat them as different. Go permits assignment between `*T` and `*TA` without a cast, so that distinction needs flow rules if intended.
+
+2. Agreed: **BNF need not express that correlation**. My concern is only that the semantics doesn’t yet say how an omitted `data-model` or constructor binding is inferred—or when it is an error.
+
+3. **Fixed** for `T` and `*T`: `projection resolution` now accounts for pointer receivers.
+
+4. **Fixed:** `The uniqueness rule` covers competing constructor and method summaries.
+
+5. **Partially fixed:** Nil pointers are covered. But `var v T` creates a **zero-valued**, not undefined, `T`; the rules don’t yet specify how its model is constructed. This also arises for zero-initialized elements, such as `make([]T, 2)`.
