@@ -20,18 +20,19 @@
 <type-prefix> ::= <go-type> "." | ""
 <function> ::= <function-name> | <function-signature>
 <element-locator> ::= "#" <element-id> | "()"
-<element-list> ::= <relates> <maybe-singleton-elements> <maybe-model-list> <maybe-summary-invariant-list> <maybe-state-list> | ""
+<element-list> ::= <relates> <maybe-singleton-elements> <maybe-summary-invariant-list> <maybe-state-list> | ""
 <maybe-singleton-elements> ::= <singleton-elements> | ""
-<singleton-elements> ::= <element-label-list> | <element-label-list> <alias> | <inline-alias> | <inline-model>
+<singleton-elements> ::= <element-label-list> | <element-label-list> <alias> | <inline-alias>
 <element-label-list> ::= <element-label> | <element-label> ", " <element-label-list>
 <element-label> ::= "predicate" | "panic" | "loophead" | "call"
 <source-line> ::= (a single line of source code in the golang program)
 
-<summary-annotation> ::= "/* @+" <data-model-name> <relates> <summary-element-list> <maybe-space> <comment-close>
-<summary-element-list> ::= <summary-label> <maybe-summary-binding-list> <maybe-summary-invariant-list>
+<summary-annotation> ::= "/* @+" <data-model-name> <relates> <summary-elements> <maybe-space> <comment-close>
+<summary-elements> ::= <summary-label> <maybe-summary-binding-list> <maybe-summary-invariant-list>
 <maybe-summary-binding-list> ::= <summary-binding-list> | ""
 <summary-binding-list> ::= <summary-binding> | <summary-binding> <summary-binding-list>
-<summary-binding> ::= <newline> "  (=)binding: " <function-signature>
+<summary-binding> ::= <newline> "  (=)binding: " <summary-binding-source>
+<summary-binding-source> ::= <go-type> | "initializer" | <function-signature> | ""
 <summary-label> ::= "data-model" | "constructor" | "modification" | "accessor"
 
 <goal-annotation> ::= "/* @^goal: " <induction-goal-tag> <maybe-equivalence-set> " */"
@@ -78,10 +79,6 @@
 <alias> ::= <newline> "  " <inline-alias>
 <inline-alias> ::= "alias " <go>
 
-<maybe-model-list> ::= <model-list> | ""
-<model-list> ::= <newline> <inline-model> | <newline> <inline-model> <model-list>
-<inline-model> ::= "model{" <go-expression> " as " <summary-invocation> "}"
-
 <relates> ::= ":" <maybe-space>
 <newline> ::= <source-newline> <spaces> "* "
 <source-newline> ::= "\n" | "\r\n"
@@ -102,16 +99,22 @@
 <induction-goal-tag>
 
 (* defined in symbolic-semantics.md *)
-<summary-binding>
 <role-declaration-annotation>
 <role-declaration-list>
 <access-annotation>
 <access-constraint-list>
 <role-transition>
 <summary-annotation>
+<summary-binding>
 
 (* TODO:
    - may at some point prefer proper BNF for <go-expression>:
       <access-path> ::= <identifier> | <access-path> "." <identifier>
      otherwise it can allow expandable sub-expressions which are highly undesirable
-   - also may want an <abstract-interface> at some point *)
+   - also may want an <abstract-interface> at some point
+   - may want this later:
+     <maybe-model-list> ::= <model-list> | ""
+     <model-list> ::= <newline> <inline-model> | <newline> <inline-model> <model-list>
+     <inline-model> ::= "model{" <go-expression> " as " <summary-invocation> "}"
+*)
+

@@ -1,24 +1,4 @@
 
-### <summary-binding>
-
-**Semantics**
-
-Binds the enclosing <summary-annotation> with a golang type or member function, according to `label`:
-- `data-model`:
-- `constructor`:
-- `modification`:
-- `accessor`:
-
-- <go-line-variable> indicates which identifier among multiple occurring in the line
-- absence of <go-line-variable> implies the sole declarative identifier occurring in the line
-  - raise analysis error if multiple identifiers occur in the line
-- at any assignment to a variable having an abstract model:
-  - if `nil` is the new value, a `nil` model should be associated
-    - access to a `nil` model results in analysis error
-  - else the *incoming* model association of the new value transfers to the destination variable, where:
-    - at a multiple assignment, *incoming* is a snapshot taken prior to semantic effects of the assignments
-    - where multiple antecedent paths may bring differing source instances, *incoming* is likewise conditional
-
 ### <role-declaration-annotation> Role declaration
 
 **Semantics**
@@ -116,11 +96,36 @@ the two is performed implicitly (only as subsequent dataflow directly requires i
 
 **Semantics**
 
-Every `data-model` must have a unique name within compile scope, accounting for its containing package
-For a given type of `data-model`, only one `constructor` for a given parameter type combination is allowed.
-- at a call to a constructor out of compile scope, use the model `constructor` having matching parameters
-- at an initialization of struct `S`, use the model `constructor` taking `S*` as a parameter
-- at a `new` statement, use the no-arg model `constructor`
+Every `data-model` must have a unique name within compile scope, accounting for its containing package. For
+analysis purposes, a `data-model M` prescribes a substitution of a golang type `T`, effectively overriding all
+constructors and methods with synthetic variants. Semantics, specified as <summary-binding>, are generally:
+- construction of instance `Ti` implies parallel construction of `Mi`
+- every operation on `Ti` is translated by analysis into a matching operation on `Mi`
+- every dataflow step involving `Ti` is shadowed by a logically parallel binding update for `Mi`:
+  - where a pointer `T*` is assigned, its matching `M*` becomes associated with the destination
+  - where a struct `T` is copied, a copy of `M` becomes associated with the destination
+  - where an instance of `T` becomes unreachable and eligible for gargage collection, so does its bound `M`
 Where access rules apply to a `data-model`:
 - label `modification` corresponds to `write` access
 - label `accessor` correspondis to `read` access
+
+### <summary-binding>
+
+**Semantics**
+
+Binds the enclosing <summary-annotation> with a golang type or member function, according to `label`:
+- `data-model`: specifies an abstract model of the top-annotated type `M`, to be instantiated in parallel
+  with each instance of the named type `T`. Construction of `M` instances is bound by <summary-annotation>
+  having the `constructor` label. Program interaction with `M` instances is governed by the other labels.
+- `constructor`: specifies that when the named form of `T` construction occurs, a parallel instance of `M`
+  is to be constructed using the top-annotated function.
+  - keyword `initializer` refers implicitly to built-in `new` and all forms of inline initializer list
+    - such a bound `M` function must take only `T*` as a parameter, and must not modify it.
+  - otherwise parameters in the `T` constructor and the top-annotated function must be compatible, and no
+    modification to those arguemnts is allowed.
+  - in all cases, the top-annotated function returns `M` matching the constructed `T` (or `M*` for `T*`)
+- `modification`: specifies that the named `T` member function requires `write` access and for analysis
+  purposes should be replaced with the top-annotated function; parameters must be compatible. If no member
+  of `T` is named, an identical signature on type `T` is implied.
+- `accessor`: identical to `modification`, but requiring only `read` access.
+

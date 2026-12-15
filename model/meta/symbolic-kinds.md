@@ -8,12 +8,12 @@
 
 free-form inline golang, non-empty, excluding newline and "*/", where:
 - model projection form `.{model}` selects the summary model as follows:
-  - resolve the receiver of `.{model}` to variable V,
-  - obtain the <data-model-name> from the <abstract-model> appearing on the declaration of V
-    - V may be a struct field or a local variable
-    - analysis fails if no such <abstract-model> can be found
-  - resolve the <data-model-name> to the <summary-annotation> with matching "data-model" label
-    - that <summary-annotation> must uniquely appear on a golang type declaration within scope)
+  - resolve the receiver type of `.{model}` to type `T`,
+  - obtain the <data-model-name> `M` from the matching <summary-annotation> `A`, where:
+    - <summary-label> of `A` is `data-model`
+    - a <summary-binding-source> of `A` matches `T`
+    - analysis fails if no such `data-model` can be found
+  - resolve `.{model}` to the instance of `M` that has been associated by its <summary-binding>
 
 ### <go-type> A golang type reference
 

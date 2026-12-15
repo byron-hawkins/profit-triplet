@@ -123,7 +123,7 @@ func compare_items[I Item] (a, b I) int { if a.Span().Price == b.Span().Price { 
 func NewPriceSpanSet() (PriceSpanSet) {
   /* @-NewPriceSpanSet#Construct */
   fresh := PriceSpanSet { roots: make([]Item, 0), tree: interval.NewSearchTree[*Span,int](compare) }
-  /* @-NewPriceSpanSet#return: model{fresh.tree as newSpanSet()} */
+  /* @-NewPriceSpanSet#return */
   return fresh
 }
 
