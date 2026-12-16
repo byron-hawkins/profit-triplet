@@ -66,12 +66,12 @@ either a local variable declaration or a struct field declaration, where:
   - in a loop head or body, semantics apply to each iteration separately
 - any appearance of this token on a multi-scope line causes analysis failure
 
-### <scope-qualified-function> uniquely identifies a function defined within the package
+### <scope-qualified-function> uniquely identifies a function
 
 **Grammar Locator:**
 
-interpreted under the compile scope in which the annotation appears, identifies:
-- a package-level function by name
+reference to a declared callable, interpreted under the annotation's compile scope, identifying:
+- a package-level function by namea, optionally prefixed by an external package name (dot-delimited)
 - a method by receiver type and method name, dot-delimited
 - optional empty parentheses may follow the function or method name (without deimiter or space)
 

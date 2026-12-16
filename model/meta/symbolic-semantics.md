@@ -125,8 +125,10 @@ Binds the enclosing <summary-annotation> with a golang type or member function, 
     - an alias of `T` is considered to be the same type, per golang semantics
   - construction of `M` instances is bound by <summary-annotation> having the `constructor` label
   - program interaction with `M` instances is governed by the other labels
+  - an access to field `T.f` maps to field `M.f`, or raise analysis error if no like-named `M.f` exists
 - `constructor`: specifies that when the named form of `T` construction occurs, a parallel instance of `M`
   is to be constructed using the top-annotated function.
+  - analysis of the original constructor is never performed; analysis waits bindly for its result
   - implicit reference to a constructor of `T` is not allowed and raises analysis error
   - freshness of the named form of `T` is by contract, not to be evaluated by analysis (out of scope)
   - keyword `initializer` refers implicitly to built-in `new` and all forms of inline initializer list
@@ -139,12 +141,19 @@ Binds the enclosing <summary-annotation> with a golang type or member function, 
 - `modification`: specifies that the named `T` member function requires `write` access and for analysis
   purposes should be replaced with the top-annotated function; parameters must be compatible.
   - if no member of `T` is named, the method of `T` with matching name is implied.
-  - return type `M.m.R` of bound method `M.m` must be a transformation of `T.m.R` returned by bound `T.m`
-    - `M.m.R` is `M` only if `T.m.R` is `T`
-    - if `T.m.R` is primitive, `M.m.R` must be primitive and convertible to it
-    - else descend struct fields or iterate array elements, applying these cases recursively
+  - return type `M.m.R` of bound method `M.m` must be a transformation of `T.m.R` returned by `T.m`
+    - `M.m.R` is `M` with pointer depth `N` *iff* `T.m.R` is `T` with pointer depth `N`, where `N >= 0`
+    - if `T.m.R` is primitive, `M.m.R` must be primitive convertible to it
+      - pointernesss of `M.m.R` matches pointernesss of `T.m.R`
+    - if `T.m.R` is explicitly declared as interface `I`, `keep it as `M.m.R`
+    - else descend struct fields or declared element types of the following, blindly matching pointer for pointer
+      - multiple return values, matching the return types positionally
+      - arrays, slices, map keys and map values, ignoring any shpae or size constraints
+  - apply cases recursively as required by descent
+  - only raise analysis error where a formal mismatch actually prevents analysis from proceeding
 - `accessor`: identical to `modification`, but requiring only `read` access.
-For each constructor and method of type `T`, at most one <summary-annotation> may bind it, Conversely,
-analysis over a partially bound `T` should proceed as if binding were complete. If for any invocation of a
-`T` method `m`, where a model `M` has been asssociated but no has no binding for `m`, raise analysis error
+For each constructor and method of type `T`, at most one <summary-annotation> may bind it, Conversely, if
+analysis over a type `T` having a `data-model` should resolve bindings lazily, raising analysis error only
+when it cannot proceed without a binding and yet none has been provided
+
 

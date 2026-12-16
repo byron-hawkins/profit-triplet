@@ -31,7 +31,7 @@
 <maybe-summary-binding-list> ::= <summary-binding-list> | ""
 <summary-binding-list> ::= <summary-binding> | <summary-binding> <summary-binding-list>
 <summary-binding> ::= <newline> "  (=)binding: " <summary-binding-source>
-<summary-binding-source> ::= <go-type> | "initializer" | <method-name> | ""
+<summary-binding-source> ::= <go-type> | "initializer" | <method-name> | <scope-qualified-function> | ""
 <summary-label> ::= "data-model" | "constructor" | "modification" | "accessor"
 
 <goal-annotation> ::= "/* @^goal: " <induction-goal-tag> <maybe-equivalence-set> " */"
