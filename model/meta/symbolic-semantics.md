@@ -1,4 +1,36 @@
 
+# Symbolic annotation semantics
+
+Annotation syntax defined in symbolic-abstraction.bnf is complemented here with partial prose
+descriptions of **global constraints**, along with **annotation semantics** for certain BNF
+elements where the intention may not be easily inferred from content.
+
+## Global constraints
+
+- A `data-model` provides a simplified, black-box implementation of a more complex type, usually
+  imported from an external package. Analysis should never make any effort of any kind to compare
+  behavior of the proposed model with the imported original (the `MT` for "modeled type"). Every
+  member of the `data-model` (`DM`) is considered precisely and unquestionably correct by contract.
+  - Issues may be raised during analysis where it cannot deterministically continue because of an
+    ambuiguity, self-contradiction or incongruence between the `MT` and `DM`.
+  - Resolution of `DM` members is to be performed on the basis of names and types (as specified
+    elsewhere on a case-by-case basis). Actual content found in the `MT`, or any size and shape
+    factors such as fixed array lengths, are to be ignored as if never observed.
+- When analysis reaches a `DM` constructor or method, it proceeds no further into analysis of the
+  corresponding `MT` implementation, instead proceeding into the `DM` replacement, even where:
+  - side effects of the `MT` implementation reach beyond the `MT` data members.
+  - global program behavior is affected by the `MT` implementation, such as `os.Exit()` or `panic()`
+- Where analysis can potentially encounter a scenario involving a `data-model` that would likely or
+  certainly result in failure to proceed, it is not permitted to raise an issue. Instead, analysis
+  should proceed blindly, knowing that blocking conditions are possible, but raising an issue only
+  when an actual blocking condition prevents analysis progress on a concrete program instance.
+
+## Annotation semantics
+
+Some individual annotations and their components require semantic specification along with detailed
+constraints. Listed in symbolic-abstraction.bnf as an import of this file, semantics for each such
+annotation are outlined as level 3 markdown topics.
+
 ### <role-declaration-annotation> Role declaration
 
 **Semantics**
