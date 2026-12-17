@@ -64,28 +64,6 @@ Data-model declarations are self-defining. Their types and bodies provide
 the modeled fields and operations; no concrete implementation correspondence
 is inferred.
 
-## Goal annotations
-
-A `goal-annotation` immediately precedes the Go function that defines the
-goal. The function must return `bool`; its Go declaration and body define
-the goal predicate. The induction-goal tag is the goal's package-level
-identifier, unique among goal annotations in the selected package.
-References to a goal tag, including tags in conditions and equivalence
-sets, resolve to that declaration. An absent or non-unique tag is an error.
-
-The goal function is an ordinary Go function: calls use its Go identifier
-and normal package scope. Functions without a goal annotation may still be
-used as ordinary helpers in `<go>` fragments.
-
-## Abstract collection annotation placement
-
-An `<abstract-collection-annotation>` (`@=`) appears immediately before the
-Go type declaration whose instances carry the declared abstract collections.
-An `<abstract-collection-model>` (`@==`) appears immediately after its
-struct field and applies the declared `immutable` or `under` policy to that
-field. Neither form associates a field with a data model; data-model lookup
-is type-directed through `.{model}`.
-
 ## Field mutation policies
 
 An `<abstract-immutable>` qualifier associates an immutable value property
@@ -125,14 +103,10 @@ A known policy violation invalidates policy-dependent analysis. If
 compliance cannot be established, including because aliasing or ownership
 cannot be resolved, report `UNKNOWN` rather than assuming compliance.
 
-## Abstract collection semantics
+## Abstract collection state context
 
-An abstract collection (AC) is declared with a kind (`set` or `list`), an
-element name, and a Go element type. Its state is associated with each
-instance of the Go type annotated by `@=` and starts empty. AC membership is
-purely abstract: it is not initialized from, or automatically kept in sync
-with, a Go field or a data-model field. A `state` annotation explicitly
-describes each membership update at its source site.
+AC membership is purely abstract: it is not initialized from, or
+automatically kept in sync with, a Go field or a data-model field.
 
 A state annotation may occur only on a method declared for the Go type that
 declares the named AC, or on a statement in that method's body. It may not
@@ -143,74 +117,6 @@ alias. For example, `state[S]` in a `PriceSpanSet` method updates `S` for
 that invocation's receiver. A state annotation outside the required method
 context is a specification error.
 
-A state annotation updates the named AC as if by assignment:
-
-```text
-AC = AC operator operand
-```
-
-Classify each operand from its statically resolved Go type; do not infer its
-role from runtime behavior:
-
-- If the operand's type is compatible with the AC element type, interpret it
-  as one element, i.e. a singleton operand.
-- Otherwise, an operand may be interpreted as a collection only when its
-  static type is a supported array, slice, or vector type and its element
-  type is compatible with the AC element type. A vector type is supported
-  only when its element type and ordered contents are explicitly available
-  from its declaration or declared model.
-- Do not interpret maps, structs, interfaces, iterators, or other aggregate
-  types as collection operands.
-- If the operand's type or element type cannot be statically resolved well
-  enough to classify it, reject it as insufficiently defined. If its type is
-  fully resolved but is not a compatible element or supported collection,
-  reject it as incompatible. Do not silently coerce either case.
-
-For set ACs, `∪`, `∩`, and `\` use ordinary set union, intersection, and
-difference. Duplicates are discarded and order is irrelevant. Set elements
-must have a defined equality relation; for this Go-oriented semantics,
-require a comparable element type and use Go `==`.
-
-For list ACs:
-
-- `∪` appends the operand sequence to the current list; a singleton operand
-  appends one element.
-- `∩` retains the longest common prefix of the current list and operand
-  sequence. A singleton operand is a one-element sequence.
-- `\` removes every occurrence in the current list of each element in the
-  operand sequence; a singleton operand removes every occurrence of that
-  element. For example, `[1,2,1,3,1,4,1,5] \ [3,1,3]` is `[2,4,5]`.
-
-List element equality is Go `==` under the same comparability requirement.
-The source expression's slice or vector order and multiplicity are
-preserved when forming its operand sequence.
-
-## Go expressions in annotations
-
-Identifiers in a `<go-expression>` or `<go>` fragment resolve in the Go scope
-at the annotation site. Function calls in `<go>` are ordinary Go calls and
-are checked against their declarations. A `.{model}` projection is resolved by
-the type-directed rule above; it is not available in `<go-expression>` where
-the BNF prohibits it.
-
-A `<go-expression>` must meet the restrictions in the BNF. Its identifiers
-must resolve in scope, and it must have no side effects, variable assignments,
-function calls, or conversions of the form `T(x)`.
-For each incoming value flow, prove that every pointer dereferenced by a
-selector is non-nil. If this cannot be established, stop analysis with an
-`unknown value flow` error. Every subscripted variable must resolve to the
-same base collection kind on all value-flow paths: array, slice, or map.
-For each path, establish that array and slice subscripts are in bounds;
-array size and slice length may differ between paths. Slice bounds use
-length, not capacity. A missing map key, including a lookup in a nil map,
-produces the map value type's zero value, as in Go.
-
-Do not silently assume any of these properties. Any resolution failure
-stops analysis with an `unknown value flow` error; report `UNKNOWN` when a
-proof outcome is required. An expression known to violate a restriction is
-not valid. The same collection kind does not exempt the expression from
-Go's type-checking rules.
-
 ## Why this is not encoded in the BNF
 
 BNF can describe the shape of an identifier token, but it cannot by itself
@@ -220,27 +126,6 @@ declaration. Those are contextual, cross-occurrence constraints. A grammar
 tool may enforce them with semantic actions, symbol-table checks, or an
 attribute grammar, but they are specified here rather than encoded as
 ordinary productions.
-
-## Return-statement conditions
-
-An element annotation directly attached to a Go `return` statement must not
-contain a postcondition. A postcondition on a return statement is a
-specification error; report it and fail evaluation. This does not prohibit
-function-level postconditions or loop-head postconditions on an exit caused
-by a return.
-
-## Loop-head conditions
-
-For an annotation labeled `loophead`, evaluate its preconditions once per
-loop execution, before entering the loop, not again on each iteration.
-Evaluate its postconditions once at each loop exit, including an exit
-without executing the body and exits via `break`, `return`, or panic.
-A `continue` that remains within the loop is not an exit. A loop that does
-not exit has no exit evaluation.
-
-These are entry and exit conditions, not implicitly inductive loop
-invariants. Proving an exit condition may require a separate invariant
-established at entry and preserved on every iteration.
 
 Parsing still requires the source annotation to conform to the productions
 in `symbolic-abstraction.bnf`. The naming rules do not relax syntactic

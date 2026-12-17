@@ -125,7 +125,7 @@ the two is performed implicitly (only as subsequent dataflow directly requires i
   - permitted only where the RAV is a pointer to a type having a reference-style <role-declaration-list>
   - indicates that corresponding access constraints are applied to the RAV pointer itself
 
-###  <summary-annotation>
+###  <summary-annotation> Components of an abstract `data-model`
 
 **Semantics**
 
@@ -145,7 +145,7 @@ Where access rules apply to a `data-model`:
 - label `modification` corresponds to `write` access
 - label `accessor` correspondis to `read` access
 
-### <summary-binding>
+### <summary-binding> Binding between a modeled type and its `data-model`
 
 **Semantics**
 
@@ -187,5 +187,90 @@ Binds the enclosing <summary-annotation> with a golang type or member function, 
 For each constructor and method of type `T`, at most one <summary-annotation> may bind it, Conversely, if
 analysis over a type `T` having a `data-model` should resolve bindings lazily, raising analysis error only
 when it cannot proceed without a binding and yet none has been provided
+
+### <goal-annotation> Induction goals
+
+**Semantics**
+
+Immediately precedes the Go function that defines the goal. The function must return `bool`; its declaration and
+body define the goal predicate. The induction-goal tag is the function's package-level identifier and must be
+unique among goal annotations in the selected package. References to a goal tag, including tags in conditions and
+equivalence sets, resolve to that declaration. An absent or non-unique tag is an error.
+
+The goal function is an ordinary Go function: calls use its Go identifier and normal package scope. Functions
+without a goal annotation may still be used as ordinary helpers in `<go>` fragments.
+
+### <element-annotation> Limitations at per-line annotations of the program under analysis
+
+**Semantics**
+
+An element annotation directly attached to a Go `return` statement must not contain a postcondition. A
+postcondition on a return statement is a specification error; report it and fail evaluation. This does not
+prohibit function-level postconditions or loop-head postconditions on an exit caused by a return.
+
+For an annotation labeled `loophead`, evaluate its preconditions once per loop execution, before entering the
+loop, not again on each iteration. Evaluate its postconditions once at each loop exit, including an exit without
+executing the body and exits via `break`, `return`, or panic. A `continue` that remains within the loop is not an
+exit. A loop that does not exit has no exit evaluation.
+
+These are entry and exit conditions, not implicitly inductive loop invariants. Proving an exit condition may
+require a separate invariant established at entry and preserved on every iteration.
+
+### <abstract-collection-annotation> Define metadata collections for analysis purposes
+
+**Semantics**
+
+Appears immediately before the Go type declaration whose instances carry the declared abstract collections. Each
+collection's state is associated with each instance of that Go type and starts empty.
+
+### <abstract-data-structure> Specify containers for <abstract-collection-annotation>
+
+**Semantics**
+
+Declares an abstract collection (AC) with a kind (`set` or `list`), an element name, and a Go element type.
+
+### <state> Maintain content of <abstract-collection-annotation> members
+
+**Semantics**
+
+Updates the named AC as if by assignment:
+
+```text
+AC = AC operator operand
+```
+
+Classify each operand from its statically resolved Go type; do not infer its role from runtime behavior:
+
+- If the operand's type is compatible with the AC element type, interpret it as one element, i.e. a singleton
+  operand.
+- Otherwise, an operand may be interpreted as a collection only when its static type is a supported array,
+  slice, or vector type and its element type is compatible with the AC element type. A vector type is supported
+  only when its element type and ordered contents are explicitly available from its declaration or declared
+  model.
+- Do not interpret maps, structs, interfaces, iterators, or other aggregate types as collection operands.
+- If the operand's type or element type cannot be statically resolved well enough to classify it, reject it as
+  insufficiently defined. If its type is fully resolved but is not a compatible element or supported
+  collection, reject it as incompatible. Do not silently coerce either case.
+
+### <abstract-set> Operators for <abstract-data-structure> of kind `set`
+
+**Semantics**
+
+`∪`, `∩`, and `\` use ordinary set union, intersection, and difference. Duplicates are discarded and order is
+irrelevant. Set elements must have a defined equality relation; for this Go-oriented semantics, require a
+comparable element type and use Go `==`.
+
+### <abstract-list> Operators for <abstract-data-structure> of kind `list`
+
+**Semantics**
+
+- `∪` appends the operand sequence to the current list; a singleton operand appends one element.
+- `∩` retains the longest common prefix of the current list and operand sequence. A singleton operand is a one-
+  element sequence.
+- `\` removes every occurrence in the current list of each element in the operand sequence; a singleton operand
+  removes every occurrence of that element. For example, `[1,2,1,3,1,4,1,5] \ [3,1,3]` is `[2,4,5]`.
+
+List element equality is Go `==` under the same comparability requirement. The source expression's slice or
+vector order and multiplicity are preserved when forming its operand sequence.
 
 

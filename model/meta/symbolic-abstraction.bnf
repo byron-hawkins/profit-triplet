@@ -98,6 +98,13 @@
 <induction-goal-tag>
 
 (* defined in symbolic-semantics.md *)
+<element-annotation>
+<goal-annotation>
+<abstract-collection-annotation>
+<abstract-data-structure>
+<state>
+<abstract-set>
+<abstract-list>
 <role-declaration-annotation>
 <role-declaration-list>
 <access-annotation>
