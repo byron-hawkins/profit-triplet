@@ -5,6 +5,9 @@ conversation. Follow the user's current request and the current source; use
 this file to find relevant context rather than treating it as a substitute
 for reading the files involved.
 
+Read [collaboration-refresh.md](./collaboration-refresh.md) at the start of
+the session and follow its refresh procedure throughout active work.
+
 ## Project and annotations
 
 The project is developing a Go price-span graph and annotations for reasoning

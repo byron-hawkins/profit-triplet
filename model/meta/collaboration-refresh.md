@@ -1,0 +1,31 @@
+# Collaboration refresh
+
+## Procedure
+
+1. Read this file at session startup and after context compaction or an
+   interruption. Note the time and reset the tool-call count.
+2. During active work, reread it before the next tool call or response once
+   five tool calls have occurred or ten minutes have elapsed, whichever
+   comes first. Count individual calls in a parallel batch. Reset the count
+   and time after each reread. If uncertain when the last refresh occurred,
+   reread now.
+3. There is no background timer. Check elapsed time at the next opportunity
+   while working, including when resuming after an idle period.
+4. Record session-wide decisions and corrections as they arise; revise or
+   remove entries when superseded. Do not treat task-specific details as
+   lasting instructions.
+5. When the user repeats a point, determine whether it was missing or missed:
+   add or clarify the entry if missing; shorten the interval if an existing
+   entry was missed. Revisit the interval based on observed performance.
+
+## Current collaboration points
+
+- Work estimates are for the assistant doing the requested work, not a human
+  developer or another agent. Calibrate them against observed assistant work
+  where available.
+- Treat data models as trusted contracts; do not check their behavior against
+  the modeled implementation. Follow the global constraints in
+  [symbolic-semantics.md](./symbolic-semantics.md).
+- Do not reject a model for a potential problem before analysis encounters a
+  blocking case. Implementation limitations such as path stability and
+  untracked values are `NYI (OFAM)`, not semantic restrictions.
