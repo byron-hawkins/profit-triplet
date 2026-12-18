@@ -85,7 +85,7 @@ func (span *Span) Link(proxy Item) {
   for _, ego := range span.twins {
 		/* @-Item.Link#Enable: call
      *   (?)pre-condition[LRGR]: ego.id() < proxy.id()
-     *   (?)pre-condition: ego.Price == ego.Price
+     *   (?)pre-condition: ego.span.Price == ego.span.Price
      *   (?)post-condition[LRGR]: PurchaseStepwiseReachable(ego, proxy)
      */
     ego.Enable(proxy)
@@ -159,8 +159,8 @@ func (set *PriceSpanSet) newSpan(input *util.Input) (*Span, error) {
   span := &Span { set.newNode(input.Margin), make([]*Twin, 0), input.Price, unbounded }
   set.all = append(set.all, span)
 	/* @-PriceSpanSet.newSpan#Insert: call
-   *   (!)pre-condition[TUS]: !set.containsItem(item)
-   *   (?)post-condition[TUS]: e != nil || slices.Contains(set.tree.{model}, span)
+   *   (!)pre-condition[TUS]: !set.tree.{model}.containsItem(span.id())
+   *   (?)post-condition[TUS]: e != nil || set.tree.{model}.containsItem(span.id())
    *   (?)post-condition[MPCI]: e != nil || MatchIncludes(set.tree.{model}, span)
    *   (=)role: span is attached
    */
@@ -224,7 +224,7 @@ func (set *PriceSpanSet) makeTwin(source *Span, span *Span) {
 // (?)post-condition: len(to.out) == 0 && slices.Contains(from.out, to) && slices.Contains(to.in, from)
 
 /* @-Span.Enable():
- *   (?)pre-condition[DMSG]: len(to.out) == 0 && from != to && from.index < to.index && from.Span().Price < to.Span().Price
+ *   (?)pre-condition[DMSG]: len(to.Node().out) == 0 && from != to && from.id() < to.id() && from.Price < to.Span().Price
  *   (?)pre-condition[DMG]: DirectedMonotonicSubGraphs(from)
  *   (?)post-condition[DMG]: DirectedMonotonicSubGraphs(from)
  *   (=)role: from is attached
@@ -237,7 +237,7 @@ func (from *Span) Enable(to Item) {
 }
 
 /* @-Twin.Enable():
- *   (?)pre-condition[DMSG]: len(to.out) == 0 && from != to && from.index < to.index && from.Span().Price < to.Span().Price
+ *   (?)pre-condition[DMSG]: len(to.Node().out) == 0 && from != to && from.id() < to.id() && from.span.Price < to.Span().Price
  *   (?)pre-condition[DMG]: DirectedMonotonicSubGraphs(from)
  *   (?)post-condition[DMG]: DirectedMonotonicSubGraphs(from)
  */
@@ -273,7 +273,7 @@ func (set *PriceSpanSet) String() string {
 /* @-PriceSpanSet.GraphWalk():
  *   (?)pre-condition: PriceBounds(input)
  *   (?)pre-condition: InputSizeBounds(set.ItemIndex, set.tree.{model}, input)
- *   (?)pre-condition: set.ItemIndex > 0 || len(set.tree.{model}) == 0
+ *   (?)pre-condition: set.ItemIndex > 0 || len(set.tree.{model}.set) == 0
  *   (?)post-condition: PurchasableTriosOnPaths(set.all)
  *   (?)post-condition: AllPathTriosPurchasable(set.all)
  *   (=)role: &set is singular
@@ -312,8 +312,8 @@ func (set *PriceSpanSet) graphStep(input *util.Input) {
   if tail != nil && tail.Price == input.Price && !tail.Bounded() {
     matches = matches[:end]
 		/* @-PriceSpanSet.graphStep#Splice: call
-     *   (?)post-condition[TUS]: HasAlterEgo(match, item.id())
-     *   (?)post-condition[TUS]: TreeExcludesTwins(set, match)
+     *   (?)post-condition[TUS]: HasAlterEgo(tail, item.id())
+     *   (?)post-condition[TUS]: TreeExcludesTwins(set.tree.{model}, tail)
      *   (=)role: item is twinned
      */
     item = set.newTwin(input, tail)
@@ -346,7 +346,7 @@ func (set *PriceSpanSet) graphStep(input *util.Input) {
         continue
       }
 			/* @-PriceSpanSet.graphStep#MatchBoundCheck: predicate
-       *   (?)pre-condition[GRGU]: !slices.Contains(set.roots, match) || match.Span().Price < item.Span().Price
+       *   (?)pre-condition[GRGU]: !slices.Contains(set.roots, Item(match)) || match.Span().Price < item.Span().Price
        */
 			if input.Price > match.Price {
 				e := error(nil)
@@ -369,9 +369,9 @@ func (set *PriceSpanSet) graphStep(input *util.Input) {
         /* @-PriceSpanSet.graphStep#ForkSamePriceCheck: predicate, call */
         if len(match.Node().in) == 0 {
           /* @-PriceSpanSet.graphStep#ForkSamePriceRoot: call
-           *   (?)pre-condition: slices.Contains(set.roots, match)
+           *   (?)pre-condition: slices.Contains(set.roots, Item(match))
            *   (?)pre-condition[MPCI]: len(set.roots) > 0 && set.roots[len(set.roots)-1] == match
-           *   (?)post-condition[MPCI]: PriceCompatibleRange(set.ItemIndex, item, item.Span().Base + 1, item.Span().Bound)
+           *   (?)post-condition[MPCI]: PriceCompatibleRange(set.ItemIndex, item, item.Span().Price + 1, item.Span().Bound)
            */
           set.roots = append(set.roots, item)
         } else {
@@ -434,7 +434,7 @@ func (set *PriceSpanSet) graphStep(input *util.Input) {
  */
 func (set *PriceSpanSet) matchProxy(match *Span, proxy Item) (error) {
 	/* @-PriceSpanSet.matchProxy#Delete: call
-   *   (!)pre-condition[TUS]: TreeExcludesTwins(set, match)
+   *   (!)pre-condition[TUS]: TreeExcludesTwins(set.tree.{model}, match)
    *   (=)role: match is detached
    *   (+)state[S]: \ match.node
    */
@@ -458,7 +458,7 @@ func (set *PriceSpanSet) matchProxy(match *Span, proxy Item) (error) {
     return nil
   } else {
 		/* @-PriceSpanSet.matchProxy#Insert: call
-     *   (?)pre-condition[TUS]: !set.containsItem(match)
+     *   (?)pre-condition[TUS]: !set.tree.{model}.containsItem(match.id())
      *   (?)pre-condition[TUS]: match != proxy
      *   (=)role: match is attached
      *   (+)state[S]: ∪ match.node

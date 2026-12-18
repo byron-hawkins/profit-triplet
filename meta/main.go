@@ -17,9 +17,11 @@ import (
 )
 
 type packageInfo struct {
-	Dir      string
-	GoFiles  []string
-	CgoFiles []string
+	Dir        string
+	ImportPath string
+	Export     string
+	GoFiles    []string
+	CgoFiles   []string
 }
 
 type diagnostic struct {
@@ -110,8 +112,11 @@ func main() {
 }
 
 func run(args []string, stdout, stderr io.Writer) error {
-	if len(args) == 0 || args[0] != "lint" {
-		return errors.New("usage: meta lint [-o annotations.json] [go list flags] [packages]")
+	if len(args) == 0 || (args[0] != "lint" && args[0] != "build") {
+		return errors.New("usage: meta {lint|build} [options] [packages]")
+	}
+	if args[0] == "build" {
+		return runBuild(args[1:], stdout, stderr)
 	}
 	args = args[1:]
 	var output string
@@ -132,24 +137,12 @@ func run(args []string, stdout, stderr io.Writer) error {
 			goArgs = append(goArgs, args[i])
 		}
 	}
-	cmd := exec.Command("go", append([]string{"list", "-json"}, goArgs...)...)
-	var out, errOut bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &errOut
-	if err := cmd.Run(); err != nil {
-		return fmt.Errorf("go list: %w\n%s", err, strings.TrimSpace(errOut.String()))
+	packages, err := listPackages(goArgs, nil, stderr)
+	if err != nil {
+		return err
 	}
-	if errOut.Len() > 0 {
-		fmt.Fprint(stderr, errOut.String())
-	}
-	decoder := json.NewDecoder(&out)
 	files := map[string]bool{}
-	for {
-		var pkg packageInfo
-		if err := decoder.Decode(&pkg); err == io.EOF {
-			break
-		} else if err != nil {
-			return fmt.Errorf("reading go list output: %w", err)
-		}
+	for _, pkg := range packages {
 		for _, name := range append(pkg.GoFiles, pkg.CgoFiles...) {
 			files[filepath.Join(pkg.Dir, name)] = true
 		}
@@ -188,6 +181,31 @@ func run(args []string, stdout, stderr io.Writer) error {
 	}
 	fmt.Fprintf(stdout, "meta lint: %d annotation(s) checked\n", len(result.Annotations))
 	return nil
+}
+
+func listPackages(goArgs, options []string, stderr io.Writer) ([]packageInfo, error) {
+	listArgs := append([]string{"list", "-json"}, options...)
+	cmd := exec.Command("go", append(listArgs, goArgs...)...)
+	var out, errOut bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errOut
+	if err := cmd.Run(); err != nil {
+		return nil, fmt.Errorf("go list: %w\n%s", err, strings.TrimSpace(errOut.String()))
+	}
+	if errOut.Len() > 0 {
+		fmt.Fprint(stderr, errOut.String())
+	}
+	decoder := json.NewDecoder(&out)
+	var packages []packageInfo
+	for {
+		var pkg packageInfo
+		if err := decoder.Decode(&pkg); err == io.EOF {
+			break
+		} else if err != nil {
+			return nil, fmt.Errorf("reading go list output: %w", err)
+		}
+		packages = append(packages, pkg)
+	}
+	return packages, nil
 }
 
 func lintFile(path string) ([]annotation, []diagnostic, string, error) {

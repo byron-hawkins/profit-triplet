@@ -24,18 +24,28 @@ compiler integration, contextual placement, model lookup, and diagnostic
 mapping, not a human-development estimate. The estimate covers only the
 subset below; the later work is not included.
 
+After the initial attempt, deduct the time already spent from that maximum
+and add **5 minutes** for library-only support. Stop again if further
+complications arise.
+
 ### Supported subset and result
 
 - Discover packages using the existing Go package selection and lint their
   annotations. Use the actual source and build flags from this invocation,
   not stale JSON. Keep the existing lint JSON contract unchanged; add
   build-only source spans internally.
+- Support selected library packages as well as executable packages. An
+  executable-only selection does not by itself select annotations in
+  dependencies; do not imply those annotations were checked.
 - Check single-line boolean expressions in function pre/postconditions
   whose names are in the function signature, and in pre/postconditions on
   ordinary block statements where the correct Go scope is available.
   Insert statement postcondition checks after declarations so their new
   variables are in scope. Preserve `(!)`, `(?)`, tags, and ordering as
   metadata; compilation checks their expressions, not their proof meaning.
+- Check loop-head preconditions and postconditions before the loop when
+  their names are available in that scope. These are compile-only probes;
+  they do not evaluate conditions at loop entry or exits.
 - Resolve simple projections on statically typed locals, parameters, and
   direct field selectors. Cover the current `set.tree.{model}` case:
   `*interval.SearchTree[*Span,int]` maps to `*SpanSet`. Keep generic
@@ -50,8 +60,8 @@ subset below; the later work is not included.
   transformation, report `NYI` for that feature at that annotation and
   return nonzero. Use `NYI (OFAM)` specifically for OFAM limitations.
   Report real syntax, name, or type errors distinctly.
-- Loop-head exit handling, role and access analysis, abstract collection
-  updates, modeled-call lowering, and general value-flow tracking are
+- Actual loop-head exit evaluation, role and access analysis, abstract
+  collection updates, modeled-call lowering, and general value-flow tracking are
   outside this phase. Do not silently drop them or call their absence a
   semantic restriction.
 
@@ -87,17 +97,20 @@ subset below; the later work is not included.
    Generate collision-free names. The placeholder is only for type
    checking: it is not the bound model instance and must never be executed.
    Map each check to its original annotation line.
-4. Invoke `go build -overlay` with temporary replacement files and
-   unchanged package/build selection, directing any build output to a
-   temporary directory. Never overwrite source or publish the faux-build
-   output as a runnable program. Translate diagnostics using the
-   generated-source map, preserve original Go errors, and report unmappable
-   helper errors explicitly. Remove temporary artifacts.
+4. Invoke `go build -overlay` once per selected package with temporary
+   replacement files and the applicable build flags. Direct each build to a
+   distinct temporary **file**, not an output directory: this works for a
+   library archive as well as an executable. Preserve the original package
+   selection and remove all temporary outputs. Never overwrite source or
+   publish the faux-build output as a runnable program. Translate diagnostics
+   using the generated-source map, preserve original Go errors, and report
+   unmappable helper errors explicitly. Remove temporary artifacts.
 5. Add focused tests for scopes and shadowing, function and statement
    conditions, statement declarations, model pointer/generic matching,
    missing models, invalid Go expressions, source mapping, and unsupported
    forms. Verify unchanged lint behavior, run tests and vet, and exercise a
-   package fixture through the real overlay compiler.
+   library-only and executable package fixtures through the real overlay
+   compiler.
 
 ### Source-line mapping
 

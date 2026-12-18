@@ -80,7 +80,7 @@ func (ss *SpanSet) Insert(a, b int, s *Span) (error) {
 }
 
 /* @+ActivePriceTree: modification
- *   (?)post-condition: !set.Contains(a, b)
+ *   (?)post-condition: !ss.containsBound(a, b)
  */
 func (ss *SpanSet) Delete(a, b int) {
   ss.set = slices.Collect( func(yield func(*Span) bool) {

@@ -20,7 +20,27 @@ pattern, the current package is used, as with `go build`. Test files and
 dependencies are not checked unless selected as ordinary package files.
 The working directory is the project being checked, not the `meta` module.
 
-The checker reports annotation errors on stderr with source locations and
+`meta build` performs limited compiler-assisted checks without executing the
+generated code:
+
+```sh
+/path/to/meta/meta build ./internal/profit-triplet
+/path/to/meta/meta build ./...
+```
+
+It supports library and executable packages. It checks simple single-line
+conditions and model projections, and reports unsupported encountered cases
+as `NYI`, including postconditions after compound or terminating statements.
+Loop-head preconditions and postconditions are checked before the loop when
+their names are available there; this does not evaluate conditions at exits.
+Annotation headers and other unchecked details are counted as not checked.
+Package dependencies are compiled, but their annotations are not
+checked unless explicitly selected. Supported build flags are `-tags`, `-mod`,
+`-modfile`, `-p`, `-gcflags`, `-asmflags`, `-ldflags`, `-buildvcs`,
+`-race`, `-trimpath`, `-a`, and `-v`; other flags and cgo are `NYI`.
+Successful compilation does not prove a condition or validate a model.
+
+The linter reports annotation errors on stderr with source locations and
 returns a nonzero exit status on errors. `-o` writes versioned JSON only
 when the entire check succeeds. An existing output file is not removed or
 changed on a failed check; always check the exit status before using it.
