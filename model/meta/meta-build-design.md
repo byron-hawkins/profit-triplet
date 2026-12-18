@@ -1,0 +1,180 @@
+# `meta build` design and implementation plan
+
+This is a successor to the earlier
+[compiler-assisted checker draft](../draft/compiler-assisted-annotation-checking.md).
+The current [grammar](./symbolic-abstraction.bnf),
+[kinds](./symbolic-kinds.md), and [semantics](./symbolic-semantics.md) take
+precedence over that draft.
+
+## Phase 1: Simple compiler-assisted checks
+
+### Goal and estimate
+
+Implement a deliberately limited `meta build` that checks annotation
+expressions for Go names, scopes, and types, including simple `.{model}`
+projections. It is a **faux compile**: never execute generated code or
+claim that an invariant is true. Preserve `meta lint` as a separate command.
+
+Estimated implementation and focused testing by this assistant: **12–20
+minutes**, with low confidence until the first implementation is exercised.
+The user recorded about **8 minutes** for the original linter; the recent
+trio review plus linter/rules update took approximately **3 minutes 11
+seconds** from request to recorded response. The extra work here is
+compiler integration, contextual placement, model lookup, and diagnostic
+mapping, not a human-development estimate. The estimate covers only the
+subset below; the later work is not included.
+
+### Supported subset and result
+
+- Discover packages using the existing Go package selection and lint their
+  annotations. Use the actual source and build flags from this invocation,
+  not stale JSON. Keep the existing lint JSON contract unchanged; add
+  build-only source spans internally.
+- Check single-line boolean expressions in function pre/postconditions
+  whose names are in the function signature, and in pre/postconditions on
+  ordinary block statements where the correct Go scope is available.
+  Insert statement postcondition checks after declarations so their new
+  variables are in scope. Preserve `(!)`, `(?)`, tags, and ordering as
+  metadata; compilation checks their expressions, not their proof meaning.
+- Resolve simple projections on statically typed locals, parameters, and
+  direct field selectors. Cover the current `set.tree.{model}` case:
+  `*interval.SearchTree[*Span,int]` maps to `*SpanSet`. Keep generic
+  arguments and pointer depth; distinguish packages and resolve imports in
+  their file scopes. Use Go declarations/type information as needed, not
+  raw type-name strings alone. Do not compare the model's behavior with
+  the modeled implementation.
+- An explicitly selected conditions/projections check may succeed only for
+  its stated scope. Report other annotation categories as **not checked**,
+  with counts; do not imply that the whole specification was checked.
+  If a selected expression requires an unsupported scope, type, or
+  transformation, report `NYI` for that feature at that annotation and
+  return nonzero. Use `NYI (OFAM)` specifically for OFAM limitations.
+  Report real syntax, name, or type errors distinctly.
+- Loop-head exit handling, role and access analysis, abstract collection
+  updates, modeled-call lowering, and general value-flow tracking are
+  outside this phase. Do not silently drop them or call their absence a
+  semantic restriction.
+
+### Implementation
+
+1. Reuse lint's package discovery and parser. Associate each annotation with
+   its Go declaration or complete statement, and record the original
+   file, line, and column of **each detail**, rather than only the comment
+   opening. Build a package-scoped map from each resolved represented type
+   to its annotated model declaration; resolve only what a checked use
+   actually needs. Unsupported or ambiguous encountered cases must not be
+   guessed.
+2. Obtain the receiver's declared type using lexical/type information,
+   strip and remember pointer depth, find its model, then construct the
+   corresponding model type. Resolve imports and generic arguments by Go
+   identity; aliases beyond the supported resolution path are `NYI` when
+   encountered. No inspection of modeled implementation behavior is needed.
+3. Generate temporary replacement source in the original package context.
+   For each supported condition, emit a dead `if false` block at the
+   appropriate scope containing a boolean check. Replace each projection
+   with a fresh, correctly typed placeholder, and separately type-check the
+   original receiver expression. For example, a check of
+   `TreeUniqueSpans(set.tree.{model})` can use:
+
+   ```go
+   if false {
+       _ = set.tree
+       var metaProjection0 *SpanSet
+       if !(TreeUniqueSpans(metaProjection0)) {}
+   }
+   ```
+
+   Generate collision-free names. The placeholder is only for type
+   checking: it is not the bound model instance and must never be executed.
+   Map each check to its original annotation line.
+4. Invoke `go build -overlay` with temporary replacement files and
+   unchanged package/build selection, directing any build output to a
+   temporary directory. Never overwrite source or publish the faux-build
+   output as a runnable program. Translate diagnostics using the
+   generated-source map, preserve original Go errors, and report unmappable
+   helper errors explicitly. Remove temporary artifacts.
+5. Add focused tests for scopes and shadowing, function and statement
+   conditions, statement declarations, model pointer/generic matching,
+   missing models, invalid Go expressions, source mapping, and unsupported
+   forms. Verify unchanged lint behavior, run tests and vet, and exercise a
+   package fixture through the real overlay compiler.
+
+### Source-line mapping
+
+For the supported subset, enforce one **direct origin** per generated
+physical line: one annotation detail, one original Go source line, or
+synthetic scaffolding. Emit each annotation detail as its own set of
+generated lines; do not concatenate fragments from different annotation or
+source lines. A single annotation may generate several lines or copies.
+Record model declarations and other dependencies as separate related
+locations, not as a second direct origin for the generated line.
+
+Keep an explicit generated-file/line-to-origin map. Preserve or split
+original source text only at Go-safe boundaries; report unsupported
+placement rather than alter scope or syntax. Track column spans for copied
+expressions and generated replacements where possible; otherwise report the
+correct original line without inventing a column. Synthetic helper
+failures remain checker errors. Multiple locations in one compiler
+diagnostic are translated independently.
+
+This significantly simplifies line-level translation, but does **not**
+eliminate a map, column-offset handling, or multi-location diagnostics.
+An overlay probe confirmed that compiler errors can name the *replacement*
+file rather than the original path, so map both compiler-visible paths and
+generated positions. `//line` directives are optional, not a substitute
+for this map. More difficult rewrites remain later-phase work; the
+one-direct-origin property has not been established for all Go constructs.
+
+### Current baseline
+
+The current DAG package builds with `GOPROXY=off go build
+./internal/profit-triplet`, and `meta lint` reports 86 annotations checked.
+The model binding's `interval` import is now present in `dag-model.go`.
+The generated checks may nevertheless reveal annotation errors: for
+example, `len(set.tree.{model})` projects to `*SpanSet`, which is not a Go
+slice or other `len`-compatible type. Do not alter the source to make the
+design or checker pass.
+
+## Phase 2: Complex tasks and general completion
+
+These are separate from the Phase 1 estimate. Each item starts with the
+limited version above and can be expanded independently where dependencies
+permit; split this phase further when implementation experience justifies
+it.
+
+- **Control flow and placement:** extend from simple block statements to
+  multiline and nested constructs, labels, `goto`, `break`, `continue`,
+  panic, return, loop-head entry/exit conditions, and function exits.
+  Preserve scope and terminating-statement behavior. Continue mapping every
+  generated line to one direct origin where possible; report exceptions
+  rather than misattribute diagnostics.
+- **General model resolution:** extend direct, declared receiver types to
+  aliases, inferred locals, imported or generic model types, nested
+  projections, and ambiguous or unavailable bindings. Resolve by identity
+  and only when needed. Do not turn implementation limitations into model
+  restrictions or inspect modeled behavior.
+- **Model operation lowering and dataflow:** extend typed projection probes
+  to constructors, bound accessors/modifications, nested return shapes,
+  pointer/struct copies, and model-instance association through dataflow.
+  Trust the declared models and report a missing binding only when a
+  checked use needs it.
+- **Abstract collections and state:** start with explicitly declared local
+  collection types and simple operands, then add per-instance association,
+  set/list operations, collection operands, vector models, and contextual
+  restrictions. A compile check does not prove collection membership.
+- **Roles and access:** begin with local, unconditional roles and explicit
+  effects; extend to conditional interface roles, calls and assignments,
+  control-flow joins, and reference-style roles. Keep role propagation
+  separate from model association; honor `is` versus `becomes`.
+- **Other annotation semantics:** add aliases, goal/tag resolution,
+  equivalence sets, summary binding checks, and contextual restrictions as
+  individually supported checks, rather than treating syntax acceptance
+  as semantic validation.
+- **Package and diagnostics completeness:** expand fixture coverage to
+  multiple packages/files, build tags, cgo, original `//line` directives,
+  annotation-only imports, duplicate declarations, compiler diagnostics
+  with secondary locations, and generated-name collisions. Keep original
+  and generated errors distinguishable and never silently lose one.
+- **Proof and runtime behavior:** not part of this faux compiler. Any later
+  evaluator or prover needs its own explicit design and must not equate
+  successful compilation with a proved invariant or validated model.

@@ -3,9 +3,12 @@ package dag
 import (
  "slices"
  "math"
+ "github.com/rdleal/intervalst/interval"
 
 	"demo/profit-triplet/pkg/util"
 )
+
+/* artificial null use of import */ var _ *interval.SearchTree[*Span,int]
 
 /* @== roles: &PriceSpanSet {singular} */
 
