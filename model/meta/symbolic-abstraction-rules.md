@@ -14,7 +14,7 @@ a name. References resolve to that declaration and reuse its spelling.
 Element IDs are separate source labels and are governed by their own BNF
 definition.
 
-Model declarations and references use ordinary Go package name resolution.
+Go declarations and references use ordinary Go package name resolution.
 They may be placed in different files of the same selected Go package.
 Imports remain file-scoped as in Go. Function calls in annotation fragments
 use ordinary Go call syntax; there is no `@` call prefix or same-file
@@ -22,86 +22,29 @@ restriction.
 
 ## Concretized data models and summaries
 
-A summary annotation's `<go-type>` names the represented Go type. Its
-`data-model` label immediately precedes a concrete Go type declaration; that
-declared type is the model type for the represented type. The represented
-type is resolved by Go type identity, including generic type arguments.
-Aliases denote their aliased type; distinct defined types remain distinct.
+A summary annotation names its data model using `<data-model-name>`. A
+`data-model` summary annotates the model type and binds it to the represented
+Go type using a summary binding. `constructor`, `modification`, and
+`accessor` summaries name the same data model and bind its operations as
+specified in [`symbolic-semantics.md`](./symbolic-semantics.md).
 
-Each fully resolved represented Go type may have at most one applicable
-data-model declaration. For generic represented types, apply this rule to
-the instantiated Go type identity, including its type arguments. Two
-declarations that assign different models to the same instantiation are an
-error.
+The `.{model}` projection resolves the represented type and its associated
+model instance as specified in [`symbolic-kinds.md`](./symbolic-kinds.md).
+Model instances and their bindings follow program dataflow; the projection
+does not create an association.
 
-For a summary annotated with represented type `T`, an `accessor` or
-`modification` label immediately precedes a method on the model type mapped
-from `T`. The method's Go declaration and body define that modeled
-operation. A `constructor` label immediately precedes a package-level Go
-function; its declaration and body define a model constructor. Summary
-annotations identify the modeled role and represented type. They do not
-require corresponding members or behavior on the represented implementation.
+Data models are trusted contracts. Do not compare their behavior with the
+represented implementation or inspect that implementation to validate the
+model. Resolve members and report blocking conditions according to the
+global constraints in `symbolic-semantics.md`.
 
-The `.{model}` projection is permitted where the BNF permits it. Resolve its
-receiver's static Go type, find the unique data model for that represented
-type, and substitute the model type. Resolve generic instantiations using
-their actual type arguments and preserve the receiver's pointer indirection
-in the projected type. A missing or non-unique model is an error. This is
-type-directed substitution; it does not track runtime object identity or
-program assignments.
+## Roles and access
 
-The `model{E as foo(...)}` form explicitly associates source expression `E`
-with the result of the named model-constructor call. Resolve `E` at the
-annotation site. Resolve `foo` by ordinary Go package scope and require its
-declaration to carry a `constructor` summary annotation. Do not search for a
-constructor by comparing its name, signature, or result against `E` or a
-represented type. The call's arguments and result are checked against
-`foo`'s ordinary Go declaration; the constructor annotation identifies its
-role. If `foo` is missing, is not a package-level function, or lacks the
-constructor label, report an error.
-
-Data-model declarations are self-defining. Their types and bodies provide
-the modeled fields and operations; no concrete implementation correspondence
-is inferred.
-
-## Field mutation policies
-
-An `<abstract-immutable>` qualifier associates an immutable value property
-with each instance of the annotated field. Its initial value is established
-when the containing struct instance is initialized, including
-initialization to the zero value. Thereafter, the field's value must not
-change.
-
-An `<abstract-interface>` qualifier associates a partial immutability policy
-with each instance of the annotated field. Let `I` be its named interface.
-Mutation of the field is permitted only during an invocation of a method
-defined by `I`, including synchronous calls made during that invocation.
-The permission is not restricted to the receiver's own field instance.
-Any other attempt to mutate the field fails analysis with an interface
-policy violation.
-
-In analyzed code, a call to a method defined by `I` on a receiver whose
-static type implements `I` is governed by this policy. The method must be
-selected through `I`. If the receiver expression has a different static
-type, convert it to `I` before selecting the method, for example
-`I(foo).M()`. A direct call such as `foo.M()`, or a call through a method
-value selected as `foo.M`, is an interface policy violation, even if a
-surrounding invocation would otherwise permit the mutation. An expression
-already typed as `I` may select `M` directly. The conversion and call must
-be valid Go.
-
-These policies cover the field and its owned modeled contents, including
-changes made through aliases or by replacing an enclosing value. For
-example, the contents of a tree referenced by an annotated field are
-covered, but independent objects merely referenced by entries in the tree
-are not thereby covered. Initializing a new struct instance establishes its
-initial state; subsequent changes to an existing instance remain subject to
-its policies. An abstract collection state update does not itself grant
-permission to mutate the corresponding field or its owned contents.
-
-A known policy violation invalidates policy-dependent analysis. If
-compliance cannot be established, including because aliasing or ownership
-cannot be resolved, report `UNKNOWN` rather than assuming compliance.
+Role declarations, access constraints, and role transitions use the syntax in
+the BNF and the semantics in `symbolic-semantics.md`. The `is` transition
+checks a role; `becomes` changes it. Optional `as` conditions use Go type
+assertion semantics. The retired `immutable`, `under`, and `model{...}`
+annotation forms do not define policies or associations.
 
 ## Abstract collection state context
 

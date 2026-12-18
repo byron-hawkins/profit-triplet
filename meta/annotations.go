@@ -28,9 +28,11 @@ func parseAnnotation(raw string) (annotation, error) {
 	}
 	switch {
 	case strings.HasPrefix(text, "@=="):
-		return parseCollectionModel(text)
+		return parseRoleDeclaration(text)
 	case strings.HasPrefix(text, "@={"), strings.HasPrefix(text, "@=["):
 		return parseCollection(text)
+	case strings.HasPrefix(text, "@= "):
+		return parseAccess(text)
 	case strings.HasPrefix(text, "@-"):
 		return parseElement(text)
 	case strings.HasPrefix(text, "@+"):
@@ -62,25 +64,102 @@ func decorated(line string) (string, error) {
 	return line[2:], nil
 }
 
-func parseCollectionModel(text string) (annotation, error) {
-	a := annotation{Kind: "collection-model"}
-	if strings.Contains(text, "\n") || !strings.HasPrefix(text, "@== ") || !strings.HasSuffix(text, " ") {
-		return a, fmt.Errorf("collection model must use '/* @== qualifiers */' on one line")
+func parseRoleDeclaration(text string) (annotation, error) {
+	a := annotation{Kind: "role-declaration"}
+	if strings.Contains(text, "\n") || !strings.HasPrefix(text, "@== roles: ") || !strings.HasSuffix(text, " ") {
+		return a, fmt.Errorf("invalid role declaration")
 	}
-	q := strings.TrimSuffix(strings.TrimPrefix(text, "@== "), " ")
-	fields := strings.Split(q, " ")
-	ok := q == "immutable"
-	if len(fields) == 2 && fields[0] == "under" && identifier(fields[1]) {
-		ok = true
+	body := strings.TrimSuffix(strings.TrimPrefix(text, "@== roles: "), " ")
+	roles := &roleDeclaration{}
+	if strings.HasPrefix(body, "&") {
+		pos := strings.LastIndex(body, " {")
+		if pos < 0 || !validType(body[1:pos]) {
+			return a, fmt.Errorf("invalid reference role type")
+		}
+		roles.ReferenceType = body[1:pos]
+		body = body[pos+1:]
 	}
-	if !ok {
-		return a, fmt.Errorf("invalid collection-model qualifiers")
+	if !strings.HasPrefix(body, "{") || !strings.HasSuffix(body, "}") {
+		return a, fmt.Errorf("invalid role declaration list")
 	}
-	a.Qualifiers = &qualifiers{Immutable: q == "immutable"}
-	if fields[0] == "under" {
-		a.Qualifiers.Interface = fields[1]
+	var err error
+	roles.Names, err = parseRoleNames(body[1:len(body)-1], true)
+	if err != nil {
+		return a, err
 	}
+	a.Roles = roles
 	return a, nil
+}
+
+func parseRoleNames(text string, allowEmpty bool) ([]string, error) {
+	if text == "" && allowEmpty {
+		return []string{}, nil
+	}
+	names := strings.Split(text, ",")
+	for i, name := range names {
+		if i > 0 {
+			name = strings.TrimPrefix(name, " ")
+		}
+		if !identifier(name) {
+			return nil, fmt.Errorf("invalid role name %q", name)
+		}
+		names[i] = name
+	}
+	return names, nil
+}
+
+func parseAccess(text string) (annotation, error) {
+	a := annotation{Kind: "access"}
+	if strings.Contains(text, "\n") || !strings.HasPrefix(text, "@= ") || !strings.HasSuffix(text, " ") {
+		return a, fmt.Errorf("invalid access annotation")
+	}
+	body := strings.TrimSuffix(strings.TrimPrefix(text, "@= "), " ")
+	read, write, hasWrite := body, "", false
+	depth := 0
+	for i, r := range body {
+		switch r {
+		case '{':
+			depth++
+		case '}':
+			depth--
+		case ',':
+			if depth == 0 {
+				read, write, hasWrite = body[:i], body[i+1:], true
+			}
+		}
+		if hasWrite {
+			break
+		}
+	}
+	readEffect, err := parseAccessEffect(read, "read")
+	if err != nil {
+		return a, err
+	}
+	access := &accessConstraints{Read: readEffect}
+	if hasWrite {
+		write = strings.TrimPrefix(write, " ")
+		effect, err := parseAccessEffect(write, "write")
+		if err != nil {
+			return a, err
+		}
+		access.Write = &effect
+	}
+	a.Access = access
+	return a, nil
+}
+
+func parseAccessEffect(text, name string) (accessEffect, error) {
+	var effect accessEffect
+	if text == name {
+		return effect, nil
+	}
+	prefix := name + " {"
+	if !strings.HasPrefix(text, prefix) || !strings.HasSuffix(text, "}") {
+		return effect, fmt.Errorf("invalid %s access constraint", name)
+	}
+	var err error
+	effect.Roles, err = parseRoleNames(text[len(prefix):len(text)-1], false)
+	return effect, err
 }
 
 func parseCollection(text string) (annotation, error) {
@@ -175,12 +254,6 @@ func parseElementContent(head string, lines []string) (annotation, error) {
 		if !validGoFragment(a.Alias) {
 			return a, fmt.Errorf("invalid alias Go syntax")
 		}
-	} else if strings.HasPrefix(rest, "model{") {
-		binding, err := parseModelBinding(rest)
-		if err != nil {
-			return a, err
-		}
-		a.Models = append(a.Models, binding)
 	} else if rest != "" {
 		for _, label := range strings.Split(rest, ", ") {
 			switch label {
@@ -208,7 +281,7 @@ func parseSummary(text string) (annotation, error) {
 	}
 	head = strings.TrimPrefix(head, "@+")
 	tag, rest, ok := strings.Cut(head, ":")
-	if !ok || !validType(tag) {
+	if !ok || !identifier(tag) {
 		return a, fmt.Errorf("invalid summary tag")
 	}
 	a.Tag = tag
@@ -220,7 +293,15 @@ func parseSummary(text string) (annotation, error) {
 		return a, fmt.Errorf("invalid summary label")
 	}
 	if err := parseDetails(&a, lines, true); err != nil {
-		return a, err
+		if len(lines) == 0 || !strings.HasSuffix(lines[len(lines)-1], " ") {
+			return a, err
+		}
+		trimmed := append([]string(nil), lines...)
+		trimmed[len(trimmed)-1] = strings.TrimSuffix(trimmed[len(trimmed)-1], " ")
+		a.Bindings, a.Invariants = nil, nil
+		if trimmedErr := parseDetails(&a, trimmed, true); trimmedErr != nil {
+			return a, err
+		}
 	}
 	return a, nil
 }
@@ -260,23 +341,35 @@ func parseDetails(a *annotation, lines []string, summary bool) error {
 		if err != nil {
 			return err
 		}
-		if strings.HasPrefix(content, "model{") && !summary && phase == 0 {
-			binding, err := parseModelBinding(content)
-			if err != nil {
-				return err
-			}
-			a.Models = append(a.Models, binding)
-			continue
-		}
 		if !strings.HasPrefix(content, "  ") {
 			return fmt.Errorf("annotation detail requires two spaces after '* '")
 		}
 		content = content[2:]
-		if strings.HasPrefix(content, "alias ") && !summary && len(a.Models) == 0 && a.Alias == "" && phase == 0 && len(a.Labels) > 0 {
+		if strings.HasPrefix(content, "alias ") && !summary && a.Alias == "" && phase == 0 && len(a.Labels) > 0 {
 			a.Alias = strings.TrimPrefix(content, "alias ")
 			if !validGoFragment(a.Alias) {
 				return fmt.Errorf("invalid alias Go syntax")
 			}
+			continue
+		}
+		if strings.HasPrefix(content, "(=)binding: ") && summary && phase == 0 {
+			source := strings.TrimPrefix(content, "(=)binding: ")
+			if source != "" && source != "initializer" && !validType(source) && !validCallable(source) {
+				return fmt.Errorf("invalid summary binding")
+			}
+			a.Bindings = append(a.Bindings, source)
+			continue
+		}
+		if strings.HasPrefix(content, "(=)role: ") {
+			if phase == 2 {
+				return fmt.Errorf("role transitions must precede state annotations")
+			}
+			transition, err := parseRoleTransition(strings.TrimPrefix(content, "(=)role: "))
+			if err != nil {
+				return err
+			}
+			phase = 1
+			a.Invariants = append(a.Invariants, invariant{Transition: &transition})
 			continue
 		}
 		if strings.HasPrefix(content, "(?)") || strings.HasPrefix(content, "(!)") {
@@ -310,7 +403,101 @@ func parseInvariant(text string) (invariant, error) {
 	if m == nil || !validGoFragment(m[4]) {
 		return invariant{}, fmt.Errorf("invalid invariant syntax")
 	}
-	return invariant{m[1], m[2], m[3], m[4]}, nil
+	return invariant{Mode: m[1], Role: m[2], Goal: m[3], Expression: m[4]}, nil
+}
+
+func parseRoleTransition(text string) (roleTransition, error) {
+	var transition roleTransition
+	pos := strings.LastIndexByte(text, ' ')
+	if pos < 0 || !identifier(text[pos+1:]) {
+		return transition, fmt.Errorf("invalid role transition")
+	}
+	transition.Role = text[pos+1:]
+	variable := text[:pos]
+	switch {
+	case strings.HasSuffix(variable, " is"):
+		transition.Verb = "is"
+		variable = strings.TrimSuffix(variable, " is")
+	case strings.HasSuffix(variable, " becomes"):
+		transition.Verb = "becomes"
+		variable = strings.TrimSuffix(variable, " becomes")
+	default:
+		return transition, fmt.Errorf("role transition requires 'is' or 'becomes'")
+	}
+	if strings.HasPrefix(variable, "&") {
+		transition.Reference = true
+		variable = strings.TrimPrefix(variable, "&")
+	}
+	for start := 0; start < len(variable); {
+		pos := strings.Index(variable[start:], " as ")
+		if pos < 0 {
+			break
+		}
+		pos += start
+		if validRoleVariable(variable[:pos]) && validType(variable[pos+len(" as "):]) {
+			transition.Variable = variable[:pos]
+			transition.TypeCondition = variable[pos+len(" as "):]
+			return transition, nil
+		}
+		start = pos + len(" as ")
+	}
+	if !validRoleVariable(variable) {
+		return transition, fmt.Errorf("invalid role transition variable")
+	}
+	transition.Variable = variable
+	return transition, nil
+}
+
+func validRoleVariable(s string) bool {
+	if s == "" || strings.TrimSpace(s) != s || strings.ContainsAny(s, "\r\n") {
+		return false
+	}
+	expr, err := parser.ParseExpr(s)
+	if err == nil {
+		valid := true
+		for {
+			switch e := expr.(type) {
+			case *ast.Ident:
+				return identifier(e.Name)
+			case *ast.SelectorExpr:
+				expr = e.X
+			default:
+				valid = false
+			}
+			if !valid {
+				break
+			}
+		}
+	}
+	file, err := parser.ParseFile(token.NewFileSet(), "", "package p\nfunc _("+s+") {}", 0)
+	if err == nil {
+		fields := file.Decls[0].(*ast.FuncDecl).Type.Params.List
+		if len(fields) == 1 && len(fields[0].Names) == 1 {
+			return true
+		}
+	}
+	file, err = parser.ParseFile(token.NewFileSet(), "", "package p\n"+s, 0)
+	if err == nil && len(file.Decls) == 1 {
+		if decl, ok := file.Decls[0].(*ast.GenDecl); ok && decl.Tok == token.VAR && len(decl.Specs) == 1 {
+			if spec, ok := decl.Specs[0].(*ast.ValueSpec); ok && len(spec.Names) == 1 {
+				return true
+			}
+		}
+	}
+	file, err = parser.ParseFile(token.NewFileSet(), "", "package p\nfunc _() { "+s+" }", 0)
+	if err != nil {
+		return false
+	}
+	body := file.Decls[0].(*ast.FuncDecl).Body.List
+	if len(body) != 1 {
+		return false
+	}
+	assign, ok := body[0].(*ast.AssignStmt)
+	if !ok || assign.Tok != token.DEFINE || len(assign.Lhs) != 1 {
+		return false
+	}
+	_, ok = assign.Lhs[0].(*ast.Ident)
+	return ok
 }
 
 func identifier(s string) bool { return token.IsIdentifier(s) }
@@ -336,36 +523,53 @@ func validElementTag(tag string) bool {
 }
 
 func validFunctionTag(tag string) bool {
-	dot := topLevelDot(tag)
-	if dot < 0 {
-		return validFunction(tag)
-	}
-	return validType(tag[:dot]) && validFunction(tag[dot+1:])
+	return validCallable(tag)
 }
 
-func topLevelDot(s string) int {
-	depth, dot := 0, -1
-	for i, r := range s {
-		switch r {
-		case '(', '[', '{':
-			depth++
-		case ')', ']', '}':
-			depth--
-		case '.':
-			if depth == 0 {
-				dot = i
+func validCallable(s string) bool {
+	s = strings.TrimSuffix(s, "()")
+	expr, err := parser.ParseExpr(s)
+	if err != nil {
+		return false
+	}
+	selected := false
+	for {
+		switch e := expr.(type) {
+		case *ast.Ident:
+			return identifier(e.Name)
+		case *ast.SelectorExpr:
+			selected = true
+			expr = e.X
+		case *ast.ParenExpr:
+			if !selected || !typeExpr(e) {
+				return false
 			}
+			return true
+		case *ast.StarExpr:
+			if !selected {
+				// The leading star can precede a qualified receiver.
+				if selector, ok := e.X.(*ast.SelectorExpr); ok {
+					return typeExpr(selector.X)
+				}
+				return false
+			}
+			return typeExpr(e)
+		case *ast.IndexExpr:
+			if !typeExpr(e.Index) {
+				return false
+			}
+			expr = e.X
+		case *ast.IndexListExpr:
+			for _, index := range e.Indices {
+				if !typeExpr(index) {
+					return false
+				}
+			}
+			expr = e.X
+		default:
+			return false
 		}
 	}
-	return dot
-}
-
-func validFunction(s string) bool {
-	if identifier(s) {
-		return true
-	}
-	_, err := parser.ParseFile(token.NewFileSet(), "", "package p\nfunc "+s+" {}", 0)
-	return err == nil
 }
 
 func validType(s string) bool {
@@ -405,6 +609,8 @@ func typeExpr(e ast.Expr) bool {
 		return true
 	case *ast.ParenExpr:
 		return typeExpr(t.X)
+	case *ast.StructType, *ast.InterfaceType, *ast.FuncType:
+		return true
 	}
 	return false
 }
@@ -427,31 +633,6 @@ func validGoExpression(s string) bool {
 		return valid
 	})
 	return valid
-}
-
-func parseModelBinding(s string) (modelBinding, error) {
-	if !strings.HasPrefix(s, "model{") || !strings.HasSuffix(s, "}") {
-		return modelBinding{}, fmt.Errorf("invalid model binding")
-	}
-	body := s[len("model{") : len(s)-1]
-	for start := 0; start < len(body); {
-		offset := strings.Index(body[start:], " as ")
-		if offset < 0 {
-			break
-		}
-		pos := start + offset
-		source, constructor := body[:pos], body[pos+len(" as "):]
-		if validGoExpression(source) {
-			expr, err := parser.ParseExpr(constructor)
-			if call, ok := expr.(*ast.CallExpr); err == nil && ok {
-				if name, ok := call.Fun.(*ast.Ident); ok && identifier(name.Name) {
-					return modelBinding{Source: source, Constructor: constructor}, nil
-				}
-			}
-		}
-		start = pos + len(" as ")
-	}
-	return modelBinding{}, fmt.Errorf("invalid model binding or constructor invocation")
 }
 
 func validGoFragment(s string) bool {

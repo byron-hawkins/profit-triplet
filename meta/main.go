@@ -30,21 +30,22 @@ type diagnostic struct {
 }
 
 type annotation struct {
-	File         string         `json:"file"`
-	Line         int            `json:"line"`
-	Column       int            `json:"column"`
-	Kind         string         `json:"kind"`
-	Tag          string         `json:"tag,omitempty"`
-	Labels       []string       `json:"labels,omitempty"`
-	Alias        string         `json:"alias,omitempty"`
-	SummaryLabel string         `json:"summary_label,omitempty"`
-	Models       []modelBinding `json:"models,omitempty"`
-	Goal         string         `json:"goal,omitempty"`
-	Equivalence  []string       `json:"equivalence,omitempty"`
-	Collections  []collection   `json:"collections,omitempty"`
-	Qualifiers   *qualifiers    `json:"qualifiers,omitempty"`
-	Invariants   []invariant    `json:"invariants,omitempty"`
-	States       []state        `json:"states,omitempty"`
+	File         string             `json:"file"`
+	Line         int                `json:"line"`
+	Column       int                `json:"column"`
+	Kind         string             `json:"kind"`
+	Tag          string             `json:"tag,omitempty"`
+	Labels       []string           `json:"labels,omitempty"`
+	Alias        string             `json:"alias,omitempty"`
+	SummaryLabel string             `json:"summary_label,omitempty"`
+	Bindings     []string           `json:"bindings,omitempty"`
+	Goal         string             `json:"goal,omitempty"`
+	Equivalence  []string           `json:"equivalence,omitempty"`
+	Collections  []collection       `json:"collections,omitempty"`
+	Roles        *roleDeclaration   `json:"roles,omitempty"`
+	Access       *accessConstraints `json:"access,omitempty"`
+	Invariants   []invariant        `json:"invariants,omitempty"`
+	States       []state            `json:"states,omitempty"`
 }
 
 type collection struct {
@@ -53,21 +54,34 @@ type collection struct {
 	Type string `json:"type"`
 }
 
-type modelBinding struct {
-	Source      string `json:"source"`
-	Constructor string `json:"constructor"`
+type roleDeclaration struct {
+	ReferenceType string   `json:"reference_type,omitempty"`
+	Names         []string `json:"names"`
 }
 
-type qualifiers struct {
-	Immutable bool   `json:"immutable,omitempty"`
-	Interface string `json:"interface,omitempty"`
+type accessConstraints struct {
+	Read  accessEffect  `json:"read"`
+	Write *accessEffect `json:"write,omitempty"`
+}
+
+type accessEffect struct {
+	Roles []string `json:"roles,omitempty"`
+}
+
+type roleTransition struct {
+	Reference     bool   `json:"reference,omitempty"`
+	Variable      string `json:"variable"`
+	TypeCondition string `json:"type_condition,omitempty"`
+	Verb          string `json:"verb"`
+	Role          string `json:"role"`
 }
 
 type invariant struct {
-	Mode       string `json:"mode"`
-	Role       string `json:"role"`
-	Goal       string `json:"goal,omitempty"`
-	Expression string `json:"expression"`
+	Mode       string          `json:"mode,omitempty"`
+	Role       string          `json:"role,omitempty"`
+	Goal       string          `json:"goal,omitempty"`
+	Expression string          `json:"expression,omitempty"`
+	Transition *roleTransition `json:"transition,omitempty"`
 }
 
 type state struct {
@@ -145,7 +159,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 		paths = append(paths, path)
 	}
 	sort.Strings(paths)
-	result := report{Version: 2, GoArgs: goArgs, Sources: []sourceInfo{}, Annotations: []annotation{}}
+	result := report{Version: 4, GoArgs: goArgs, Sources: []sourceInfo{}, Annotations: []annotation{}}
 	var diagnostics []diagnostic
 	for _, path := range paths {
 		found, problems, hash, err := lintFile(path)

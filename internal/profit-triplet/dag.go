@@ -73,7 +73,7 @@ func (self *Twin) id() int { return self.node.index }
 func (self *Twin) Node() *Node { return self.node }
 func (self *Twin) Span() *Span { return self.span }
 
-/* @-Span.Link()
+/* @-Span.Link():
  *   (=)role: span is detached
  */
 func (span *Span) Link(proxy Item) {
@@ -153,8 +153,8 @@ func (set *PriceSpanSet) newNode(margin int) (*Node) {
 /* @-PriceSpanSet.newSpan() */
 func (set *PriceSpanSet) newSpan(input *util.Input) (*Span, error) {
 	/* @-PriceSpanSet.newSpan#Construct:
-   *   (+)state[S]: ∪ span.node
    *   (=)role: span is fresh
+   *   (+)state[S]: ∪ span.node
    */
   span := &Span { set.newNode(input.Margin), make([]*Twin, 0), input.Price, unbounded }
   set.all = append(set.all, span)
@@ -169,8 +169,8 @@ func (set *PriceSpanSet) newSpan(input *util.Input) (*Span, error) {
   return span, e
 }
 
-/* @-PriceSpanSet.newTwin()
-     (=)immutable: span
+/* @-PriceSpanSet.newTwin():
+ *   (=)role: span is attached
  */
 func (set *PriceSpanSet) newTwin(input *util.Input, span *Span) (*Twin) {
 	/* @-PriceSpanSet.newTwin#Construct:
@@ -184,7 +184,7 @@ func (set *PriceSpanSet) newTwin(input *util.Input, span *Span) (*Twin) {
   return twin
 }
 
-/* @-PriceSpanSet.makeTwin()
+/* @-PriceSpanSet.makeTwin():
  *   (=)role: source is twinned
  *   (=)role: span is attached
  */
@@ -202,8 +202,8 @@ func (set *PriceSpanSet) makeTwin(source *Span, span *Span) {
   span.twins = append(span.twins, source.twins...)
 
 	/* @-PriceSpanSet.makeTwin#Construct:
-   *   (+)state[T]: ∪ source.node
    *   (=)role: source is zombie
+   *   (+)state[T]: ∪ source.node
    */
   twin := &Twin { source.node, span }
   set.all = append(set.all, twin)
@@ -227,7 +227,7 @@ func (set *PriceSpanSet) makeTwin(source *Span, span *Span) {
  *   (?)pre-condition[DMSG]: len(to.out) == 0 && from != to && from.index < to.index && from.Span().Price < to.Span().Price
  *   (?)pre-condition[DMG]: DirectedMonotonicSubGraphs(from)
  *   (?)post-condition[DMG]: DirectedMonotonicSubGraphs(from)
- *   (=)immutable: span
+ *   (=)role: from is attached
  */
 func (from *Span) Enable(to Item) {
 	/* @-Item.Enable#out: call */
@@ -253,7 +253,7 @@ type PriceSpanString struct {
 }
 
 /* @-printPriceSpan():
- *   (=)immutable: span
+ *   (=)role: span becomes attached
  */
 func (s *PriceSpanString) add(base int, bound int, span *Span) error {
   s.lines = append(s.lines, fmt.Sprintf("• %v", span))
@@ -261,7 +261,7 @@ func (s *PriceSpanString) add(base int, bound int, span *Span) error {
 }
 
 /* @-PriceSpanSet.String():
- *   (=)singular: set
+ *   (=)role: set is singular
  */
 func (set *PriceSpanSet) String() string {
 	s := &PriceSpanString { make([]string, 0, set.tree.Size()) }
@@ -300,12 +300,12 @@ func (set *PriceSpanSet) graphStep(input *util.Input) {
 	/* @-PriceSpanSet.graphStep#TreeQuery: call */
 	matches, matched := set.tree.AllIntersections(input.Price, input.Price)
 
-	/* @-PriceSpanSet.graphStep#TailHandle:
-   *   (=)immutable: tail
-   */
+	/* @-PriceSpanSet.graphStep#TailHandle */
   var tail *Span
   end := len(matches)-1
-	/* @-PriceSpanSet.graphStep#TreeQueryMatchCheck: predicate */
+	/* @-PriceSpanSet.graphStep#TreeQueryMatchCheck: predicate
+   *   (=)role: tail becomes attached
+   */
 	if matched { tail = matches[end] }
 
   var item Item
@@ -319,8 +319,8 @@ func (set *PriceSpanSet) graphStep(input *util.Input) {
     item = set.newTwin(input, tail)
   } else {
     var e error
-    /* @-PriceSpanSet.graphStep#InputDistinct
-     *  (=)role: item is attached
+    /* @-PriceSpanSet.graphStep#InputDistinct:
+     *   (=)role: item is attached
      */
     item, e = set.newSpan(input)
     if e != nil {
@@ -375,8 +375,11 @@ func (set *PriceSpanSet) graphStep(input *util.Input) {
            */
           set.roots = append(set.roots, item)
         } else {
-          /* @-PriceSpanSet.graphStep#ForkSamePrice: loophead, predicate, call */
+          /* @-PriceSpanSet.graphStep#TwinsToLink: loophead, predicate */
           for _, ego := range match.twins {
+            /* @-PriceSpanSet.graphStep#TwinLinkIncoming: loophead, predicate
+             *   (=)role: predecessor as *Span is attached
+             */
             for _, predecessor := range ego.Node().in {
               /* @-PriceSpanSet.graphStep#ForkSamePriceSuperseded */
               ptail := predecessor.Node().out[len(predecessor.Node().out)-1]
@@ -426,14 +429,14 @@ func (set *PriceSpanSet) graphStep(input *util.Input) {
 // invariants:
 // - an element of set.tree cannot have its bound modified
 
-/* @-PriceSpanSet.matchProxy()
+/* @-PriceSpanSet.matchProxy():
  *   (=)role: match is attached
  */
 func (set *PriceSpanSet) matchProxy(match *Span, proxy Item) (error) {
 	/* @-PriceSpanSet.matchProxy#Delete: call
    *   (!)pre-condition[TUS]: TreeExcludesTwins(set, match)
-   *   (+)state[S]: \ match.node
    *   (=)role: match is detached
+   *   (+)state[S]: \ match.node
    */
 	set.tree.Delete(match.Span().Price, match.Span().Bound)
   /* @-PriceSpanSet.matchProxy#FindSameInterval: call */
@@ -457,8 +460,8 @@ func (set *PriceSpanSet) matchProxy(match *Span, proxy Item) (error) {
 		/* @-PriceSpanSet.matchProxy#Insert: call
      *   (?)pre-condition[TUS]: !set.containsItem(match)
      *   (?)pre-condition[TUS]: match != proxy
-     *   (+)state[S]: ∪ match.node
      *   (=)role: match is attached
+     *   (+)state[S]: ∪ match.node
      */
 		return set.tree.Insert(match.Price, match.Bound, match)
 	}

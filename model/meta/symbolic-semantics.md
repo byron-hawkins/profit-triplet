@@ -94,8 +94,28 @@ Additional interpretation points:
 
 **Semantics**
 
-Immediate application on the annotated <go-variable> (call it the RAV) explicitly changes its <role-name>,
-and is temporally designated to occur prior to semantic effects within the annotated line.
+Immediate application on the annotated <go-variable> (call it the RAV) establishes its <role-name>, either
+actively or passively.
+- active form `<go-variable> becomes <role-name>` explicitly changes the <role-name> of <go-variable>
+- passive form `<go-variable> is <role-name>` requires confirmation that <go-variable> has <role-name>
+Conditional application may be requested by <maybe-role-condition>, in which case analysis must first
+determine whether the condition is met, and then ignore the entire <role-transition> if it is not met.
+- `I as T`: a type condition which holds where expression `_, ok := i.(T)` yields `ok` on some `var i I`
+  - if expression `i.(T)` is not valid golang, then `I as T` is likewise not a valid condition
+- a conditional role that holds should be associated with the variable just like as unconditional role,
+  but with the additional association of the condition, such that:
+  - if any later conversion eliminates all alternative conditions, the role becomes unconditionally
+    associated with the conversion destination
+    - example: in `t, ok := i.(T)` with `ok`, whatever role was conditionally associated to `i` becomes an
+      unconditional role of `t` (but without `ok`, no assosiation was ever made, so nothing would transfer)
+    - later explicit conditions may overwrite prior associated conditions
+    - later role evaluation may access a conditioanlly associated role by way of an equivalent condition
+  - assignment of `i` to `j` of the same or differing interface type transfers the conditional association
+- conversely, a conversion of a variable having an unconditional role to an interface should retain that
+  role and additionally associate a condition that the original type holds
+  - example: in `var i I = t` for some `var t T` having an unconditional role, `i` retains that role
+    together with a condition that `_, ok := i.(T)` (still) yields `ok`
+Immediate application is temporally designated to occur prior to semantic effects within the annotated line.
 - in the special case of delcarative identifiers
   - role application occurs after the RAV has entered scope.
   - an initial write is always allowed, even where a read-only role is explicitly applied

@@ -51,7 +51,7 @@ func TestLintElementAndModelForms(t *testing.T) {
 
 func TestLintReportsInvalidAndContinues(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "sample.go")
-	source := "package sample\n/* @== immutable */\nvar x int\n/* @-F()  */\nfunc F() {}\n/* @={N int} */\ntype Node int\n"
+	source := "package sample\n/* @== roles: {readable} */\nvar x int\n/* @-F()  */\nfunc F() {}\n/* @={N int} */\ntype Node int\n"
 	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +83,7 @@ func TestRunPackageDiscoveryAndJSON(t *testing.T) {
 	dir := t.TempDir()
 	for name, content := range map[string]string{
 		"go.mod":         "module example.test/sample\n\ngo 1.25.0\n",
-		"sample.go":      "package sample\n/* @={N int} */\ntype Node int\n/* @^goal: TUS */\nfunc F() {}\n/* @+Node: constructor */\nfunc New() int { return 0 }\n/* @-F#X: model{x as New()} */\nvar x int\n",
+		"sample.go":      "package sample\n/* @== roles: &Node {ready,done} */\n\n/* @={N int} */\ntype Node int\n/* @^goal: TUS */\nfunc F() {}\n/* @+Node: constructor\n *   (=)binding: initializer\n */\nfunc New() int { return 0 }\n/* @-F#X:\n *   (=)role: &x as *Node becomes ready\n *   (?)pre-condition: x != nil\n */\nvar x *Node /* @= read {ready}, write {done} */\n",
 		"sample_test.go": "package sample\n/* @-F() */\nfunc F() {}\n",
 	} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0600); err != nil {
@@ -110,11 +110,21 @@ func TestRunPackageDiscoveryAndJSON(t *testing.T) {
 	if err := json.Unmarshal(data, &result); err != nil {
 		t.Fatal(err)
 	}
-	if result.Version != 2 || len(result.Sources) != 1 || len(result.Sources[0].SHA256) != 64 ||
-		len(result.Annotations) != 4 || result.Annotations[0].Collections[0].Name != "N" ||
-		result.Annotations[1].Goal != "TUS" || result.Annotations[2].SummaryLabel != "constructor" ||
-		len(result.Annotations[3].Models) != 1 ||
-		result.Annotations[3].Models[0] != (modelBinding{"x", "New()"}) {
+	if result.Version != 4 || len(result.Sources) != 1 || len(result.Sources[0].SHA256) != 64 ||
+		len(result.Annotations) != 6 || result.Annotations[0].Roles == nil ||
+		result.Annotations[0].Roles.ReferenceType != "Node" ||
+		result.Annotations[1].Collections[0].Name != "N" ||
+		result.Annotations[2].Goal != "TUS" || result.Annotations[3].SummaryLabel != "constructor" ||
+		len(result.Annotations[3].Bindings) != 1 || result.Annotations[3].Bindings[0] != "initializer" ||
+		len(result.Annotations[4].Invariants) != 2 || result.Annotations[4].Invariants[0].Transition == nil ||
+		result.Annotations[4].Invariants[0].Transition.Variable != "x" ||
+		!result.Annotations[4].Invariants[0].Transition.Reference ||
+		result.Annotations[4].Invariants[0].Transition.TypeCondition != "*Node" ||
+		result.Annotations[4].Invariants[0].Transition.Verb != "becomes" ||
+		result.Annotations[4].Invariants[1].Expression != "x != nil" ||
+		result.Annotations[5].Access == nil || result.Annotations[5].Access.Write == nil ||
+		len(result.Annotations[5].Access.Read.Roles) != 1 || result.Annotations[5].Access.Read.Roles[0] != "ready" ||
+		len(result.Annotations[5].Access.Write.Roles) != 1 || result.Annotations[5].Access.Write.Roles[0] != "done" {
 		t.Fatalf("unexpected report: %+v", result)
 	}
 }

@@ -9,18 +9,20 @@ import (
 
 /* @== roles: &PriceSpanSet {singular} */
 
+type SpanSetComparator = func(int, int) int
+
 /* @+ActivePriceTree: data-model
  *   (=)binding: interval.SearchTree[*Span,int]
  */
 type SpanSet struct {
   set []*Span
-  compare func()
+  compare SpanSetComparator
 }
 
 /* @+ActivePriceTree: constructor
- *   (=)binding: interval.NewSearchTree[*Span,int](func())
+ *   (=)binding: interval.NewSearchTree[*Span,int]()
  */
-func NewSpanSet(compare func()) (*SpanSet) {
+func NewSpanSet(compare SpanSetComparator) (*SpanSet) {
   return &SpanSet{ set: make([]*Span, 0), compare: compare }
 }
 

@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"reflect"
+	"testing"
+)
 
 func TestAnnotations(t *testing.T) {
 	tests := []struct {
@@ -11,8 +14,11 @@ func TestAnnotations(t *testing.T) {
 		{"collection", "/* @={I *Item}\n * @=[L int]\n */", "collection"},
 		{"collection inline multiline close", "/* @={I *Item}\n * @=[L int] */", "collection"},
 		{"collection inline", "/* @={I *Item} */", "collection"},
-		{"field immutable", "/* @== immutable */", "collection-model"},
-		{"field interface", "/* @== under PriceScope */", "collection-model"},
+		{"type roles", "/* @== roles: {readable, writable} */", "role-declaration"},
+		{"reference roles", "/* @== roles: &pkg.Node {readable,writable} */", "role-declaration"},
+		{"empty roles", "/* @== roles: {} */", "role-declaration"},
+		{"access", "/* @= read {readable, writable}, write {writable} */", "access"},
+		{"access default", "/* @= read,write */", "access"},
 		{"element bare", "/* @-Item.Link()*/", "element"},
 		{"element method", "/* @-Class.Method()*/", "element"},
 		{"element method trailing space", "/* @-Class.Method() */", "element"},
@@ -21,7 +27,8 @@ func TestAnnotations(t *testing.T) {
 		{"element keyword id", "/* @-PriceSpanSet.NewSpan#return */", "element"},
 		{"element keyword id with label", "/* @-Function#return: call */", "element"},
 		{"element arbitrary id", "/* @-Function#step-1 */", "element"},
-		{"element signature with spaces", "/* @-Class.Method(a int, b int)#return */", "element"},
+		{"element qualified method", "/* @-pkg.Class.Method#return */", "element"},
+		{"pointer receiver method", "/* @-(*pkg.Class).Method#return */", "element"},
 		{"element statement call", "/* @-Function#Statement: call*/", "element"},
 		{"element statement call trailing space", "/* @-Function#Statement: call */", "element"},
 		{"element colon space", "/* @-Item.Link(): */", "element"},
@@ -30,15 +37,18 @@ func TestAnnotations(t *testing.T) {
 		{"element labels", "/* @-Item.Link#Step: call, predicate*/", "element"},
 		{"element state", "/* @-Set.Add#Step: call\n *   (?)pre-condition[T]: x != nil\n *   (+)state[N]: ∪ x\n */", "element"},
 		{"element inline alias", "/* @-F(): alias func F() int { return 1 } */", "element"},
-		{"data model", "/* @+interval.Tree[*Span,int]: data-model */", "summary"},
-		{"constructor", "/* @+interval.Tree[*Span,int]: constructor */", "summary"},
-		{"accessor", "/* @+interval.Tree[*Span,int]: accessor */", "summary"},
-		{"modification", "/* @+interval.Tree[*Span,int]: modification\n *   (?)pre-condition: a < b\n */", "summary"},
+		{"data model", "/* @+Tree: data-model\n *   (=)binding: interval.Tree[*Span,int]\n */", "summary"},
+		{"constructor", "/* @+Tree: constructor\n *   (=)binding: pkg.NewTree\n *   (=)binding: initializer\n */", "summary"},
+		{"accessor", "/* @+Tree: accessor */", "summary"},
+		{"modification", "/* @+Tree: modification\n *   (=)binding: Put\n *   (?)pre-condition: a < b\n *   (=)role: &receiver is mutable\n */", "summary"},
+		{"role parameter", "/* @-F#X:\n *   (=)role: p *Node is mutable\n */", "element"},
+		{"role variable declaration", "/* @-F#X:\n *   (=)role: var p *Node is mutable\n */", "element"},
+		{"role short declaration", "/* @-F#X:\n *   (=)role: p := new(Node) is mutable\n */", "element"},
+		{"reference role composite type", "/* @== roles: &struct{ X int } {r} */", "role-declaration"},
+		{"empty binding", "/* @+Tree: accessor\n *   (=)binding: \n */", "summary"},
+		{"binding inline close", "/* @+Tree: constructor\n *   (=)binding: pkg.New() */", "summary"},
 		{"goal", "/* @^goal: TUS <=> {X, Y} */", "goal"},
 		{"goal unicode", "/* @^goal: α */", "goal"},
-		{"inline model", "/* @-F#return: model{fresh.tree as NewSpanSet()} */", "element"},
-		{"model list", "/* @-F#X: call\n * model{x[0] as New(f(1), T(2))}\n * model{y as NewOther()}\n *   (?)pre-condition: x.{model}.field > 0\n */", "element"},
-		{"model separator in string", `/* @-F#X: model{x[" as "] as New(" as ")} */`, "element"},
 		{"summary newline close", "/* @+T: accessor \n */", "summary"},
 		{"projection in string", `/* @-F#X: alias x == ".{model}" */`, "element"},
 		{"inline multiline close", "/* @+T: accessor\n *   (?)pre-condition: x > 0 */", "summary"},
@@ -65,6 +75,21 @@ func TestInvalidAnnotations(t *testing.T) {
 		{"collection wrong close", "/* @={I *Item}*/"},
 		{"multiline collection wrong close", "/* @={I *Item}\n * @=[L int]*/"},
 		{"invalid qualifier", "/* @== immutable under I */"},
+		{"old immutable", "/* @== immutable */"},
+		{"old interface", "/* @== under PriceScope */"},
+		{"role trailing comma", "/* @== roles: {a,} */"},
+		{"role invalid name", "/* @== roles: {a,  b} */"},
+		{"role missing type", "/* @== roles: & {a} */"},
+		{"access empty list", "/* @= read {} */"},
+		{"access bad separator", "/* @= read {a},  write */"},
+		{"access missing read", "/* @= write {a} */"},
+		{"role selector call", "/* @-F#X:\n *   (=)role: f().x is live\n */"},
+		{"role missing name", "/* @-F#X:\n *   (=)role: x is \n */"},
+		{"binding after invariant", "/* @+Tree: constructor\n *   (?)pre-condition: true\n *   (=)binding: initializer\n */"},
+		{"binding with argument", "/* @+Tree: constructor\n *   (=)binding: pkg.New(x)\n */"},
+		{"qualified summary name", "/* @+pkg.Tree: data-model */"},
+		{"old function signature", "/* @-Class.Method(a int)#return */"},
+		{"old inline model", "/* @-F#return: model{x as New()} */"},
 		{"old field instantiation", "/* @== ItemSet as N under PriceScope */"},
 		{"element method extra space", "/* @-Class.Method()  */"},
 		{"element statement dot and trailing space", "/* @-Function.Statement */"},
@@ -122,14 +147,61 @@ func TestParsedDetails(t *testing.T) {
 	}
 }
 
-func TestParsedModelAndGoal(t *testing.T) {
-	a, err := parseAnnotation("/* @-F#X: model{fresh.tree as NewSpanSet()}\n * model{x as New(f(1))}\n */")
+func TestRoleTransitionForms(t *testing.T) {
+	tests := []struct {
+		text string
+		want roleTransition
+	}{
+		{"x is ready", roleTransition{Variable: "x", Verb: "is", Role: "ready"}},
+		{"&x becomes ready", roleTransition{Reference: true, Variable: "x", Verb: "becomes", Role: "ready"}},
+		{"x as *pkg.Node is ready", roleTransition{Variable: "x", TypeCondition: "*pkg.Node", Verb: "is", Role: "ready"}},
+		{"p.child as pkg.Box[*Node, int] becomes ready", roleTransition{Variable: "p.child", TypeCondition: "pkg.Box[*Node, int]", Verb: "becomes", Role: "ready"}},
+		{`var x = " is "` + " becomes ready", roleTransition{Variable: `var x = " is "`, Verb: "becomes", Role: "ready"}},
+		{`var x = " as "` + " as *Node is ready", roleTransition{Variable: `var x = " as "`, TypeCondition: "*Node", Verb: "is", Role: "ready"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.text, func(t *testing.T) {
+			got, err := parseRoleTransition(tt.text)
+			if err != nil || got != tt.want {
+				t.Fatalf("transition = %+v, error = %v; want %+v", got, err, tt.want)
+			}
+		})
+	}
+	for _, text := range []string{
+		"x as * is ready",
+		"x  becomes ready",
+		"x as  *Node is ready",
+		"x as *Node will ready",
+		"x as *Node is",
+		"f().x as *Node becomes ready",
+	} {
+		t.Run(text, func(t *testing.T) {
+			if _, err := parseRoleTransition(text); err == nil {
+				t.Fatal("expected syntax error")
+			}
+		})
+	}
+}
+
+func TestParsedRolesBindingsAndGoal(t *testing.T) {
+	a, err := parseAnnotation("/* @+Tree: modification\n *   (=)binding: Put\n *   (=)binding: pkg.Tree.Add\n *   (=)role: &p.child is ready\n *   (?)pre-condition: true\n */")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(a.Models) != 2 || a.Models[0] != (modelBinding{"fresh.tree", "NewSpanSet()"}) ||
-		a.Models[1] != (modelBinding{"x", "New(f(1))"}) {
-		t.Fatalf("models = %+v", a.Models)
+	if !reflect.DeepEqual(a.Bindings, []string{"Put", "pkg.Tree.Add"}) || len(a.Invariants) != 2 ||
+		a.Invariants[0].Transition == nil || *a.Invariants[0].Transition != (roleTransition{Reference: true, Variable: "p.child", Verb: "is", Role: "ready"}) ||
+		a.Invariants[1].Expression != "true" {
+		t.Fatalf("summary = %+v", a)
+	}
+	a, err = parseAnnotation("/* @== roles: &pkg.T {ready,done} */")
+	if err != nil || a.Roles == nil || a.Roles.ReferenceType != "pkg.T" || !reflect.DeepEqual(a.Roles.Names, []string{"ready", "done"}) {
+		t.Fatalf("roles = %+v, error = %v", a.Roles, err)
+	}
+	a, err = parseAnnotation("/* @= read {ready, done}, write {ready} */")
+	if err != nil || a.Access == nil || a.Access.Write == nil ||
+		!reflect.DeepEqual(a.Access.Read.Roles, []string{"ready", "done"}) ||
+		!reflect.DeepEqual(a.Access.Write.Roles, []string{"ready"}) {
+		t.Fatalf("access = %+v, error = %v", a.Access, err)
 	}
 	a, err = parseAnnotation("/* @^goal: TUS <=> {X, Y} */")
 	if err != nil {

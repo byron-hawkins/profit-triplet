@@ -61,7 +61,10 @@
 <invariant> ::= <invariant-mode> <invariant-role> <maybe-induction-goal> ": " <go> | <role-transition>
 <invariant-mode> ::= "(!)" | "(?)"
 <invariant-role> ::= "pre-condition" | "post-condition"
-<role-transition> ::= "(=)role: " <maybe-reference-operator> <go-variable> " is " <role-name>
+<role-transition> ::= "(=)role: " <maybe-reference-operator> <go-variable> <maybe-role-condition> " " <role-verb> " " <role-name>
+<maybe-role-condition> ::= <role-instanceof> | ""
+<role-instanceof> ::= " as " <go-type>
+<role-verb> ::= "is" | "becomes"
 <maybe-reference-operator> ::= "&" | ""
 
 <maybe-state-list> ::= <state-list> | ""

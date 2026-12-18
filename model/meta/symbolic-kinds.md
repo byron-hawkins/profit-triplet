@@ -73,6 +73,7 @@ either a local variable declaration or a struct field declaration, where:
 reference to a declared callable, interpreted under the annotation's compile scope, identifying:
 - a package-level function by namea, optionally prefixed by an external package name (dot-delimited)
 - a method by receiver type and method name, dot-delimited
+- optional generic type specifiers, as required by the named function
 - optional empty parentheses may follow the function or method name (without deimiter or space)
 
 ### <summary-invocation> Abstract model invocation
