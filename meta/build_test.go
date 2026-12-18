@@ -2,11 +2,107 @@ package main
 
 import (
 	"bytes"
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func TestStripBuildComments(t *testing.T) {
+	source := "//go:build go1.18\r\n// +build go1.18\r\n\r\npackage sample\r\n" +
+		"// ordinary comment\r\n" +
+		"var text = \"// not a comment\" /* block\r\ncomment */\r\n" +
+		"/* @-F():\r\n *   (?)pre-condition: true\r\n */\r\n" +
+		"func F() {} // trailing Unicode: ∪\r\n"
+	fset := token.NewFileSet()
+	astFile, err := parser.ParseFile(fset, "sample.go", source, parser.ParseComments)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := &buildFile{source: []byte(source), ast: astFile}
+	stripped := stripBuildComments(fset, file)
+	if len(stripped) != len(source) {
+		t.Fatalf("source length changed: got %d, want %d", len(stripped), len(source))
+	}
+	for i := range source {
+		if source[i] == '\r' || source[i] == '\n' {
+			if stripped[i] != source[i] {
+				t.Fatalf("line ending changed at byte %d", i)
+			}
+		}
+	}
+	for _, kept := range []string{"//go:build go1.18", "// +build go1.18", "\"// not a comment\"", "/* @-F():", "(?)pre-condition: true"} {
+		if !bytes.Contains(stripped, []byte(kept)) {
+			t.Errorf("missing preserved text %q", kept)
+		}
+	}
+	for _, removed := range []string{"ordinary comment", "block", "comment */", "trailing Unicode"} {
+		if bytes.Contains(stripped, []byte(removed)) {
+			t.Errorf("ordinary comment remains: %q", removed)
+		}
+	}
+	if string(file.source) != source {
+		t.Fatal("original source was changed")
+	}
+}
+
+func TestBuildStripsCommentsAndPreservesDirectives(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{
+		"go.mod":   "module example.test/comments\n\ngo 1.25.0\n",
+		"data.txt": "embedded",
+		"sample.go": `//go:build go1.18
+// +build go1.18
+
+package sample
+
+import _ "embed"
+
+//go:embed data.txt
+var data string
+
+/* @-F():
+ *   (?)pre-condition: true
+ */
+func F() { // ordinary comment
+ /* @-F#Assign:
+  *   (?)post-condition: x > 0
+  */
+ x := 1 // trailing comment: ∪
+ /* @-F#Use:
+  *   (?)pre-condition: x > 0 && len(data) > 0
+  */
+ // comment between annotation and statement
+ _ = x
+}
+`,
+	}
+	for name, content := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(old) })
+	var stdout, stderr bytes.Buffer
+	if err := run([]string{"build"}, &stdout, &stderr); err != nil {
+		t.Fatalf("build with comments and directives: %v\nstdout: %s\nstderr: %s", err, stdout.String(), stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "3 condition(s) submitted for compilation") {
+		t.Fatalf("unexpected output: %s", stdout.String())
+	}
+	if !strings.Contains(stdout.String(), "0 other annotation item(s) not checked") {
+		t.Fatalf("annotation headers were included in unchecked item count: %s", stdout.String())
+	}
+}
 
 func TestBuildLibraryAndExecutable(t *testing.T) {
 	dir := t.TempDir()
@@ -84,6 +180,216 @@ func F(x int, set *Holder) {
 		if !strings.Contains(stdout.String(), test.count+" condition(s) submitted for compilation") {
 			t.Fatalf("run(%v): unexpected output %s", test.args, stdout.String())
 		}
+		if !strings.Contains(stdout.String(), "0 other annotation item(s) not checked") {
+			t.Fatalf("run(%v): data-model binding was counted as unchecked: %s", test.args, stdout.String())
+		}
+	}
+}
+
+func TestBuildInvokesModelConstructorsOnlyForConcreteCalls(t *testing.T) {
+	tests := []struct {
+		name        string
+		modelParam  string
+		concreteUse bool
+		wantErr     bool
+		wantProbe   string
+	}{
+		{name: "matching constructor call", modelParam: "int", concreteUse: true, wantProbe: "1 model constructor invocation(s) submitted"},
+		{name: "compiler rejects concrete mismatch", modelParam: "string", concreteUse: true, wantErr: true},
+		{name: "unused binding is not speculated about", modelParam: "string", wantProbe: "0 model constructor invocation(s) submitted"},
+	}
+	old, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(old) })
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			dir := t.TempDir()
+			source := `package sample
+type Thing struct{}
+type Model struct{}
+func MakeThing(value int) *Thing { return &Thing{} }
+/* @+ThingModel: constructor
+ *   (=)binding: MakeThing()
+ */
+func NewModel(value ` + tt.modelParam + `) *Model { return &Model{} }
+`
+			if tt.concreteUse {
+				source += `func Create() *Thing {
+ thing := MakeThing(1)
+ return thing
+}
+`
+			} else {
+				source += `func Create() *Thing { return nil }
+`
+			}
+			if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example.test/constructors\n\ngo 1.25.0\n"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "sample.go"), []byte(source), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chdir(dir); err != nil {
+				t.Fatal(err)
+			}
+			var stdout, stderr bytes.Buffer
+			runErr := run([]string{"build"}, &stdout, &stderr)
+			if (runErr != nil) != tt.wantErr {
+				t.Fatalf("run error = %v, wantErr %t\nstdout: %s\nstderr: %s", runErr, tt.wantErr, stdout.String(), stderr.String())
+			}
+			if tt.wantProbe != "" && !strings.Contains(stdout.String(), tt.wantProbe) {
+				t.Fatalf("missing constructor probe count %q: %s", tt.wantProbe, stdout.String())
+			}
+			if tt.wantErr && !strings.Contains(stderr.String(), "NewModel") {
+				t.Fatalf("compiler failure did not come from generated model constructor call: %s", stderr.String())
+			}
+		})
+	}
+}
+
+func TestBuildMatchesGenericImportedConstructorBinding(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{
+		"go.mod": "module example.test/genericconstructor\n\ngo 1.25.0\n",
+		"interval/tree.go": `package interval
+type Tree[T any, K comparable] struct{}
+func NewSearchTree[T any, K comparable](compare func(K, K) int) *Tree[T, K] {
+ return &Tree[T, K]{}
+}
+`,
+		"model.go": `package sample
+import treepkg "example.test/genericconstructor/interval"
+type Span struct{}
+type Model struct{}
+type Compare func(int, int) int
+var _ *treepkg.Tree[*Span,int]
+/* @+Model: constructor
+ *   (=)binding: treepkg.NewSearchTree[*Span,int]()
+ */
+func NewModel(compare Compare) *Model { return &Model{} }
+`,
+		"sample.go": `package sample
+import interval "example.test/genericconstructor/interval"
+type Holder struct{ Tree *interval.Tree[*Span,int] }
+func Build(compare Compare) {
+ holder := Holder{Tree: interval.NewSearchTree[*Span,int](compare)}
+ _ = holder
+}
+`,
+	}
+	for name, content := range files {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(old) })
+	var stdout, stderr bytes.Buffer
+	if err := run([]string{"build", "."}, &stdout, &stderr); err != nil {
+		t.Fatalf("build: %v\nstdout: %s\nstderr: %s", err, stdout.String(), stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "1 model constructor invocation(s) submitted") {
+		t.Fatalf("generic imported constructor was not probed: %s", stdout.String())
+	}
+}
+
+func TestBuildCompilesRoleDeclarationAndTransitionProbes(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{
+		"go.mod": "module example.test/roles\n\ngo 1.25.0\n",
+		"sample.go": `package sample
+/* @== roles: {fresh, attached} */
+type Item interface{}
+type Span struct{}
+/* @== roles: &Set {singular} */
+type Set struct{}
+
+func F(items []Item, set *Set) {
+ /* @-F#Loop: loophead
+  *   (=)role: item as *Span becomes fresh
+  *   (=)role: item is attached
+  */
+	for _, item := range items {
+		_ = item
+	}
+ /* @-F#Reference:
+  *   (=)role: &set becomes singular
+  */
+	_ = set
+}
+`,
+	}
+	for name, content := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(old) })
+	var stdout, stderr bytes.Buffer
+	if err := run([]string{"build"}, &stdout, &stderr); err != nil {
+		t.Fatalf("build role probes: %v\nstdout: %s\nstderr: %s", err, stdout.String(), stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "3 role transition(s) submitted for compilation") {
+		t.Fatalf("unexpected role transition count: %s", stdout.String())
+	}
+	if !strings.Contains(stdout.String(), "0 other annotation item(s) not checked") {
+		t.Fatalf("role transitions were counted as unchecked: %s", stdout.String())
+	}
+}
+
+func TestBuildCompilerRejectsUnknownTransitionRole(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{
+		"go.mod": "module example.test/unknownrole\n\ngo 1.25.0\n",
+		"sample.go": `package sample
+/* @== roles: {fresh} */
+type Item interface{}
+func F(item Item) {
+ /* @-F#Check:
+  *   (=)role: item is missing
+  */
+	_ = item
+}
+`,
+	}
+	for name, content := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(old) })
+	var stdout, stderr bytes.Buffer
+	if err := run([]string{"build"}, &stdout, &stderr); err == nil {
+		t.Fatal("expected unknown role name to fail compilation")
+	}
+	if !strings.Contains(stderr.String(), "undefined: __metaTypeRoleSet0_missing") {
+		t.Fatalf("unknown role was not rejected by the compiler: %s", stderr.String())
 	}
 }
 
@@ -92,7 +398,7 @@ func TestBuildReportsOriginalConditionLocation(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example.test/invalid\n\ngo 1.25.0\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	source := "package sample\n/* @-F():\n *   (?)pre-condition: missing > 0\n */\nfunc F() {\n}\n"
+	source := "package sample\n/* @-F():\n *   (?)pre-condition: missing > 0\n */\nfunc F() { // comment\n}\n"
 	if err := os.WriteFile(filepath.Join(dir, "sample.go"), []byte(source), 0600); err != nil {
 		t.Fatal(err)
 	}

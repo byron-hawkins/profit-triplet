@@ -53,6 +53,21 @@ complications arise.
   their file scopes. Use Go declarations/type information as needed, not
   raw type-name strings alone. Do not compare the model's behavior with
   the modeled implementation.
+- For a concrete invocation of a constructor named by a `constructor`
+  binding, emit a compile-only invocation of the bound model constructor at
+  that site, using the concrete call's arguments. Let the Go compiler check
+  the generated invocation; do not separately validate constructor
+  compatibility or check unused bindings. Treat `data-model` bindings only
+  as lookup metadata required by concrete projections, not as standalone
+  checks or unchecked items.
+- For each role declaration, generate a unique enum containing its declared
+  roles plus the built-in `undefined` and `zombie` roles, and an empty map
+  keyed by the declaration's role type. For each role transition, emit an
+  unreachable lookup that references the named role for `is`, or an
+  assignment to that role for `becomes`. Preserve the declaration style
+  (type-style or reference-style), variable scope, and any type condition so
+  the Go compiler checks names and types. These probes do not initialize or
+  execute the maps, track role values, or validate transition semantics.
 - An explicitly selected conditions/projections check may succeed only for
   its stated scope. Report other annotation categories as **not checked**,
   with counts; do not imply that the whole specification was checked.
@@ -60,10 +75,10 @@ complications arise.
   transformation, report `NYI` for that feature at that annotation and
   return nonzero. Use `NYI (OFAM)` specifically for OFAM limitations.
   Report real syntax, name, or type errors distinctly.
-- Actual loop-head exit evaluation, role and access analysis, abstract
-  collection updates, modeled-call lowering, and general value-flow tracking are
-  outside this phase. Do not silently drop them or call their absence a
-  semantic restriction.
+- Actual loop-head exit evaluation, role propagation/flow analysis, access
+  analysis, abstract collection updates, modeled-call lowering, and general
+  value-flow tracking are outside this phase. Do not silently drop them or
+  call their absence a semantic restriction.
 
 ### Implementation
 
@@ -96,7 +111,10 @@ complications arise.
 
    Generate collision-free names. The placeholder is only for type
    checking: it is not the bound model instance and must never be executed.
-   Map each check to its original annotation line.
+   Generate role enums and empty maps for declared role sets, then place each
+   transition probe in a dead block where its variable is in scope. `is`
+   probes compare the lookup to the role constant; `becomes` probes assign
+   the constant into the map. Map each check to its original annotation line.
 4. Invoke `go build -overlay` once per selected package with temporary
    replacement files and the applicable build flags. Direct each build to a
    distinct temporary **file**, not an output directory: this works for a
@@ -167,18 +185,20 @@ it.
   and only when needed. Do not turn implementation limitations into model
   restrictions or inspect modeled behavior.
 - **Model operation lowering and dataflow:** extend typed projection probes
-  to constructors, bound accessors/modifications, nested return shapes,
-  pointer/struct copies, and model-instance association through dataflow.
-  Trust the declared models and report a missing binding only when a
-  checked use needs it.
+  to bound accessors/modifications, nested return shapes, pointer/struct
+  copies, and model-instance association through dataflow. Constructor calls
+  are compile-checked only at concrete uses as described in Phase 1; do not
+  add speculative compatibility checks. Trust the declared models and
+  report a missing binding only when a checked use needs it.
 - **Abstract collections and state:** start with explicitly declared local
   collection types and simple operands, then add per-instance association,
   set/list operations, collection operands, vector models, and contextual
   restrictions. A compile check does not prove collection membership.
-- **Roles and access:** begin with local, unconditional roles and explicit
-  effects; extend to conditional interface roles, calls and assignments,
-  control-flow joins, and reference-style roles. Keep role propagation
-  separate from model association; honor `is` versus `becomes`.
+- **Role and access semantics:** the compile-only role declaration and
+  transition probes above do not track state. Any later semantic work should
+  add role propagation through calls, assignments, and control-flow joins,
+  plus contextual access effects. Keep role propagation separate from model
+  association; honor `is` versus `becomes`.
 - **Other annotation semantics:** add aliases, goal/tag resolution,
   equivalence sets, summary binding checks, and contextual restrictions as
   individually supported checks, rather than treating syntax acceptance

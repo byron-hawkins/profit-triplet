@@ -29,3 +29,8 @@
 - Do not reject a model for a potential problem before analysis encounters a
   blocking case. Implementation limitations such as path stability and
   untracked values are `NYI (OFAM)`, not semantic restrictions.
+- Analyze only concrete uses encountered in the selected source. Do not add
+  speculative compatibility checks for bindings or hypothetical uses. For a
+  concrete construction covered by a model constructor binding, emit a
+  compile-only invocation of the bound model constructor at that site and
+  let the Go compiler check it; do not execute it or inspect model behavior.

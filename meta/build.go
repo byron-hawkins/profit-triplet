@@ -25,9 +25,10 @@ type buildFile struct {
 }
 
 type buildAnnotation struct {
-	value   annotation
-	comment *ast.Comment
-	lines   []int
+	value     annotation
+	comment   *ast.Comment
+	lines     []int
+	roleLines []int
 }
 
 type buildModel struct {
@@ -37,12 +38,23 @@ type buildModel struct {
 	name    string
 }
 
+type buildConstructor struct {
+	binding string
+	pos     token.Pos
+	name    string
+	file    *buildFile
+}
+
 type buildPackage struct {
-	info   packageInfo
-	fset   *token.FileSet
-	files  []*buildFile
-	pkg    *types.Package
-	models []buildModel
+	info         packageInfo
+	fset         *token.FileSet
+	files        []*buildFile
+	pkg          *types.Package
+	typesInfo    *types.Info
+	models       []buildModel
+	constructors []buildConstructor
+	roleSets     []buildRoleSet
+	roleProblems map[*buildFile][]buildProblem
 }
 
 type generatedFile struct {
@@ -109,16 +121,18 @@ func runBuild(args []string, stdout, stderr io.Writer) (resultErr error) {
 		Replace map[string]string
 	}{Replace: make(map[string]string)}
 	var generated []generatedFile
-	checked, unchecked, unsupported := 0, 0, 0
+	checked, unchecked, constructorProbes, roleProbes, unsupported := 0, 0, 0, 0, 0
 	for _, info := range selected {
 		pkg, err := loadBuildPackage(info, exports)
 		if err != nil {
 			return err
 		}
 		for _, file := range pkg.files {
-			source, lineMap, inserted, count, skipped, problems := expandBuildFile(pkg, file)
+			source, lineMap, inserted, count, skipped, constructors, roles, problems := expandBuildFile(pkg, file)
 			checked += count
 			unchecked += skipped
+			constructorProbes += constructors
+			roleProbes += roles
 			for _, problem := range problems {
 				fmt.Fprintf(stderr, "%s:%d: %s\n", file.path, problem.line, problem.message)
 			}
@@ -159,9 +173,9 @@ func runBuild(args []string, stdout, stderr io.Writer) (resultErr error) {
 			failed = true
 		}
 	}
-	fmt.Fprintf(stdout, "meta build: %d condition(s) submitted for compilation; %d other annotation item(s) not checked\n", checked, unchecked)
+	fmt.Fprintf(stdout, "meta build: %d condition(s) submitted for compilation; %d model constructor invocation(s) submitted for compilation; %d role transition(s) submitted for compilation; %d other annotation item(s) not checked\n", checked, constructorProbes, roleProbes, unchecked)
 	if unsupported != 0 || failed {
-		return fmt.Errorf("meta build: %d unsupported or unresolved condition(s); compilation failed: %t", unsupported, failed)
+		return fmt.Errorf("meta build: %d unsupported or unresolved check(s); compilation failed: %t", unsupported, failed)
 	}
 	return nil
 }
@@ -233,13 +247,17 @@ func loadBuildPackage(info packageInfo, exports map[string]string) (*buildPackag
 					return nil, fmt.Errorf("meta build: parsing annotation in %s: %w", path, err)
 				}
 				var lines []int
+				var roleLines []int
 				for i, line := range strings.Split(raw, "\n") {
 					line = strings.TrimSpace(line)
 					if strings.HasPrefix(line, "*   (?)") || strings.HasPrefix(line, "*   (!)") {
 						lines = append(lines, p.fset.PositionFor(comment.Pos(), false).Line+i)
 					}
+					if strings.HasPrefix(line, "*   (=)role:") {
+						roleLines = append(roleLines, p.fset.PositionFor(comment.Pos(), false).Line+i)
+					}
 				}
-				bf.annotations = append(bf.annotations, buildAnnotation{a, comment, lines})
+				bf.annotations = append(bf.annotations, buildAnnotation{a, comment, lines, roleLines})
 			}
 		}
 		p.files = append(p.files, bf)
@@ -252,32 +270,51 @@ func loadBuildPackage(info packageInfo, exports map[string]string) (*buildPackag
 		}
 		return os.Open(export)
 	}
-	infoMap := &types.Info{Defs: make(map[*ast.Ident]types.Object)}
+	infoMap := &types.Info{
+		Defs:      make(map[*ast.Ident]types.Object),
+		Uses:      make(map[*ast.Ident]types.Object),
+		Types:     make(map[ast.Expr]types.TypeAndValue),
+		Instances: make(map[*ast.Ident]types.Instance),
+		Scopes:    make(map[ast.Node]*types.Scope),
+	}
 	config := types.Config{Importer: importer.ForCompiler(p.fset, "gc", lookup)}
 	pkg, err := config.Check(info.ImportPath, p.fset, astFiles, infoMap)
 	if err != nil {
 		return nil, fmt.Errorf("meta build: type checking original package: %w", err)
 	}
 	p.pkg = pkg
+	p.typesInfo = infoMap
 	for _, file := range p.files {
 		for _, a := range file.annotations {
-			if a.value.Kind != "summary" || a.value.SummaryLabel != "data-model" {
+			if a.value.Kind != "summary" {
 				continue
 			}
 			target := nextBuildTarget(file.ast, a.comment.End())
-			decl, ok := target.(*ast.GenDecl)
-			if !ok || decl.Tok != token.TYPE || len(decl.Specs) != 1 {
-				continue
-			}
-			spec, ok := decl.Specs[0].(*ast.TypeSpec)
-			if !ok || infoMap.Defs[spec.Name] == nil {
-				continue
-			}
-			for _, binding := range a.value.Bindings {
-				p.models = append(p.models, buildModel{binding, a.comment.Pos(), infoMap.Defs[spec.Name].Type(), spec.Name.Name})
+			switch a.value.SummaryLabel {
+			case "data-model":
+				decl, ok := target.(*ast.GenDecl)
+				if !ok || decl.Tok != token.TYPE || len(decl.Specs) != 1 {
+					continue
+				}
+				spec, ok := decl.Specs[0].(*ast.TypeSpec)
+				if !ok || infoMap.Defs[spec.Name] == nil {
+					continue
+				}
+				for _, binding := range a.value.Bindings {
+					p.models = append(p.models, buildModel{binding, a.comment.Pos(), infoMap.Defs[spec.Name].Type(), spec.Name.Name})
+				}
+			case "constructor":
+				decl, ok := target.(*ast.FuncDecl)
+				if !ok || decl.Recv != nil {
+					continue
+				}
+				for _, binding := range a.value.Bindings {
+					p.constructors = append(p.constructors, buildConstructor{binding, a.comment.Pos(), decl.Name.Name, file})
+				}
 			}
 		}
 	}
+	p.roleSets, p.roleProblems = collectBuildRoleSets(p)
 	return p, nil
 }
 

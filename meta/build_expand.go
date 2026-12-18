@@ -3,6 +3,8 @@ package main
 import (
 	"fmt"
 	"go/ast"
+	"go/build/constraint"
+	"go/format"
 	"go/parser"
 	"go/scanner"
 	"go/token"
@@ -26,10 +28,15 @@ type buildInsertion struct {
 	text string
 }
 
-func expandBuildFile(pkg *buildPackage, file *buildFile) ([]byte, []int, []bool, int, int, []buildProblem) {
+type buildConstructorInsertion struct {
+	atLine    int
+	insertion buildInsertion
+}
+
+func expandBuildFile(pkg *buildPackage, file *buildFile) ([]byte, []int, []bool, int, int, int, int, []buildProblem) {
 	edits := make(map[int][]buildInsertion)
 	var problems []buildProblem
-	checked, unchecked := 0, 0
+	checked, unchecked, roleProbes := 0, 0, 0
 	used := make(map[string]bool)
 	ast.Inspect(file.ast, func(n ast.Node) bool {
 		if id, ok := n.(*ast.Ident); ok {
@@ -46,15 +53,51 @@ func expandBuildFile(pkg *buildPackage, file *buildFile) ([]byte, []int, []bool,
 			}
 		}
 	}
-	lines := strings.SplitAfter(string(file.source), "\n")
+	lines := strings.SplitAfter(string(stripBuildComments(pkg.fset, file)), "\n")
+	constructorInsertions, constructorCount, constructorProblems := buildConstructorProbes(pkg, file, lines)
+	for _, insertion := range constructorInsertions {
+		edits[insertion.atLine] = append(edits[insertion.atLine], insertion.insertion)
+	}
+	problems = append(problems, constructorProblems...)
+	problems = append(problems, pkg.roleProblems[file]...)
+	for _, roles := range pkg.roleSets {
+		if roles.file != file {
+			continue
+		}
+		insertLine, err := roleDeclarationInsertionPoint(pkg, file, lines)
+		if err != nil {
+			problems = append(problems, buildProblem{roles.line, err.Error()})
+			continue
+		}
+		edits[insertLine] = append(edits[insertLine], buildInsertion{roles.line, roles.declaration()})
+	}
 	for _, annotation := range file.annotations {
 		a := annotation.value
-		unchecked += 1 + len(a.States) + len(a.Bindings)
+		unchecked += len(a.States)
 		target := nextBuildTarget(file.ast, annotation.comment.End())
 		detailIndex := 0
+		roleLineIndex := 0
 		for _, condition := range a.Invariants {
 			if condition.Transition != nil {
-				unchecked++
+				if roleLineIndex >= len(annotation.roleLines) {
+					problems = append(problems, buildProblem{pkg.fset.PositionFor(annotation.comment.Pos(), false).Line, "internal error: missing role transition location"})
+					continue
+				}
+				line := annotation.roleLines[roleLineIndex]
+				roleLineIndex++
+				insertLine, pos, err := roleTransitionInsertionPoint(pkg, file, target, *condition.Transition, lines)
+				if err != nil {
+					problems = append(problems, buildProblem{line, err.Error()})
+					continue
+				}
+				probe, err := buildRoleTransitionProbe(pkg, file, *condition.Transition, pos)
+				if err != nil {
+					problems = append(problems, buildProblem{line, err.Error()})
+					continue
+				}
+				text := "if false {\n" + probe + "\n}\n"
+				edits[insertLine] = append(edits[insertLine], buildInsertion{line, text})
+				roleProbes++
 				continue
 			}
 			if detailIndex >= len(annotation.lines) {
@@ -99,7 +142,228 @@ func expandBuildFile(pkg *buildPackage, file *buildFile) ([]byte, []int, []bool,
 			inserted = append(inserted, false)
 		}
 	}
-	return []byte(out.String()), mapping, inserted, checked, unchecked, problems
+	return []byte(out.String()), mapping, inserted, checked, unchecked, constructorCount, roleProbes, problems
+}
+
+func buildConstructorProbes(pkg *buildPackage, file *buildFile, lines []string) ([]buildConstructorInsertion, int, []buildProblem) {
+	parents := astParents(file.ast)
+	var insertions []buildConstructorInsertion
+	var problems []buildProblem
+	count := 0
+	for _, constructor := range pkg.constructors {
+		boundObject, boundTypeArgs, ok := resolveConstructorBinding(pkg, constructor)
+		if !ok {
+			continue
+		}
+		ast.Inspect(file.ast, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok || !matchesConstructorCall(pkg.typesInfo, call, boundObject, boundTypeArgs, constructor.pos, pkg) {
+				return true
+			}
+			insertLine, insertion, err := constructorInsertion(pkg, call, parents, constructor.name, lines)
+			if err != nil {
+				problems = append(problems, buildProblem{pkg.fset.PositionFor(call.Pos(), false).Line, err.Error()})
+				return true
+			}
+			insertion.line = pkg.fset.PositionFor(call.Pos(), false).Line
+			insertions = append(insertions, buildConstructorInsertion{insertLine, insertion})
+			count++
+			return true
+		})
+	}
+	return insertions, count, problems
+}
+
+func astParents(root ast.Node) map[ast.Node]ast.Node {
+	parents := make(map[ast.Node]ast.Node)
+	var stack []ast.Node
+	ast.Inspect(root, func(n ast.Node) bool {
+		if n == nil {
+			stack = stack[:len(stack)-1]
+			return false
+		}
+		if len(stack) != 0 {
+			parents[n] = stack[len(stack)-1]
+		}
+		stack = append(stack, n)
+		return true
+	})
+	return parents
+}
+
+func resolveConstructorBinding(pkg *buildPackage, constructor buildConstructor) (*types.Func, []ast.Expr, bool) {
+	expr, err := parser.ParseExpr(constructor.binding)
+	if err != nil {
+		return nil, nil, false
+	}
+	call, ok := expr.(*ast.CallExpr)
+	if !ok {
+		return nil, nil, false
+	}
+	base, typeArgs := genericCallee(call.Fun)
+	var object types.Object
+	switch callee := base.(type) {
+	case *ast.Ident:
+		object = pkg.pkg.Scope().Lookup(callee.Name)
+	case *ast.SelectorExpr:
+		alias, ok := callee.X.(*ast.Ident)
+		if !ok {
+			return nil, nil, false
+		}
+		imported := importedPackage(pkg, constructor.file, alias.Name)
+		if imported == nil {
+			return nil, nil, false
+		}
+		object = imported.Scope().Lookup(callee.Sel.Name)
+	default:
+		return nil, nil, false
+	}
+	function, ok := object.(*types.Func)
+	if !ok {
+		return nil, nil, false
+	}
+	return function, typeArgs, true
+}
+
+func importedPackage(pkg *buildPackage, file *buildFile, alias string) *types.Package {
+	for _, spec := range file.ast.Imports {
+		importPath, err := strconv.Unquote(spec.Path.Value)
+		if err != nil {
+			continue
+		}
+		for _, imported := range pkg.pkg.Imports() {
+			if imported.Path() != importPath {
+				continue
+			}
+			if spec.Name != nil && spec.Name.Name == alias || spec.Name == nil && imported.Name() == alias {
+				return imported
+			}
+		}
+	}
+	return nil
+}
+
+func genericCallee(expr ast.Expr) (ast.Expr, []ast.Expr) {
+	switch expr := expr.(type) {
+	case *ast.IndexExpr:
+		return expr.X, []ast.Expr{expr.Index}
+	case *ast.IndexListExpr:
+		return expr.X, expr.Indices
+	case *ast.ParenExpr:
+		return genericCallee(expr.X)
+	default:
+		return expr, nil
+	}
+}
+
+func matchesConstructorCall(info *types.Info, call *ast.CallExpr, bound *types.Func, boundTypeArgs []ast.Expr, pos token.Pos, pkg *buildPackage) bool {
+	base, _ := genericCallee(call.Fun)
+	var actual *types.Func
+	switch callee := base.(type) {
+	case *ast.Ident:
+		actual, _ = info.Uses[callee].(*types.Func)
+	case *ast.SelectorExpr:
+		actual, _ = info.Uses[callee.Sel].(*types.Func)
+	}
+	if actual == nil || actual.Name() != bound.Name() || actual.Pkg() == nil || bound.Pkg() == nil || actual.Pkg().Path() != bound.Pkg().Path() {
+		return false
+	}
+	if len(boundTypeArgs) == 0 {
+		return true
+	}
+	var ident *ast.Ident
+	switch callee := base.(type) {
+	case *ast.Ident:
+		ident = callee
+	case *ast.SelectorExpr:
+		ident = callee.Sel
+	}
+	instance, ok := info.Instances[ident]
+	if !ok || instance.TypeArgs.Len() != len(boundTypeArgs) {
+		return false
+	}
+	for i, arg := range boundTypeArgs {
+		text, err := formatExpression(pkg.fset, arg)
+		if err != nil {
+			return false
+		}
+		evaluated, err := types.Eval(pkg.fset, pkg.pkg, pos, text)
+		if err != nil || !evaluated.IsType() || !types.Identical(evaluated.Type, instance.TypeArgs.At(i)) {
+			return false
+		}
+	}
+	return true
+}
+
+func formatExpression(fset *token.FileSet, expr ast.Expr) (string, error) {
+	var out strings.Builder
+	if err := format.Node(&out, fset, expr); err != nil {
+		return "", err
+	}
+	return out.String(), nil
+}
+
+func constructorInsertion(pkg *buildPackage, call *ast.CallExpr, parents map[ast.Node]ast.Node, constructorName string, lines []string) (int, buildInsertion, error) {
+	var statement ast.Stmt
+	for parent := parents[call]; parent != nil; parent = parents[parent] {
+		if candidate, ok := parent.(ast.Stmt); ok {
+			statement = candidate
+			break
+		}
+	}
+	switch statement.(type) {
+	case *ast.AssignStmt, *ast.DeclStmt, *ast.ExprStmt, *ast.ReturnStmt:
+	default:
+		return 0, buildInsertion{}, fmt.Errorf("NYI: modeled constructor call is not in a supported simple statement")
+	}
+	end := pkg.fset.PositionFor(statement.End(), false)
+	if end.Line > len(lines) || end.Column < 1 || end.Column-1 > len(lines[end.Line-1]) ||
+		strings.TrimSpace(lines[end.Line-1][end.Column-1:]) != "" {
+		return 0, buildInsertion{}, fmt.Errorf("NYI: modeled constructor statement does not end on its own line")
+	}
+	var args []string
+	for _, arg := range call.Args {
+		text, err := formatExpression(pkg.fset, arg)
+		if err != nil {
+			return 0, buildInsertion{}, fmt.Errorf("formatting modeled constructor argument: %w", err)
+		}
+		args = append(args, text)
+	}
+	ellipsis := ""
+	if call.Ellipsis.IsValid() {
+		ellipsis = "..."
+	}
+	text := "if false {\n" + constructorName + "(" + strings.Join(args, ", ") + ellipsis + ")\n}\n"
+	return end.Line + 1, buildInsertion{text: text}, nil
+}
+
+func stripBuildComments(fset *token.FileSet, file *buildFile) []byte {
+	source := append([]byte(nil), file.source...)
+	for _, group := range file.ast.Comments {
+		for _, comment := range group.List {
+			if looksLikeAnnotation(comment.Text) || strings.HasPrefix(comment.Text, "//go:") || constraint.IsPlusBuild(comment.Text) {
+				continue
+			}
+			start := fset.PositionFor(comment.Pos(), false).Offset
+			end := start + 2
+			if source[start+1] == '/' {
+				for end < len(source) && source[end] != '\n' {
+					end++
+				}
+			} else {
+				for end+1 < len(source) && (source[end] != '*' || source[end+1] != '/') {
+					end++
+				}
+				end += 2
+			}
+			for i := start; i < end; i++ {
+				if source[i] != '\n' && source[i] != '\r' {
+					source[i] = ' '
+				}
+			}
+		}
+	}
+	return source
 }
 
 func buildInsertionPoint(pkg *buildPackage, file *buildFile, comment *ast.Comment, target ast.Node, role string, labels []string, lines []string) (int, token.Pos, string) {

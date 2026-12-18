@@ -33,12 +33,23 @@ conditions and model projections, and reports unsupported encountered cases
 as `NYI`, including postconditions after compound or terminating statements.
 Loop-head preconditions and postconditions are checked before the loop when
 their names are available there; this does not evaluate conditions at exits.
-Annotation headers and other unchecked details are counted as not checked.
+For each concrete call to a constructor named by a `constructor` binding,
+the corresponding model constructor is invoked in unreachable generated
+source so the Go compiler checks it; constructors without concrete calls are
+not checked speculatively. `data-model` bindings are used only to resolve
+concrete model projections. Role declarations generate temporary enum and
+map declarations, and each role transition generates an unreachable map
+lookup or assignment that the compiler checks. This checks only Go names,
+scopes, and types; it does not track role values or validate transitions.
+Unchecked states are counted as not checked; annotation headers and bindings
+are not counted as separate items.
 Package dependencies are compiled, but their annotations are not
 checked unless explicitly selected. Supported build flags are `-tags`, `-mod`,
 `-modfile`, `-p`, `-gcflags`, `-asmflags`, `-ldflags`, `-buildvcs`,
 `-race`, `-trimpath`, `-a`, and `-v`; other flags and cgo are `NYI`.
 Successful compilation does not prove a condition or validate a model.
+Temporary expanded source removes ordinary comments while preserving
+annotations and Go directives; original source files are unchanged.
 
 The linter reports annotation errors on stderr with source locations and
 returns a nonzero exit status on errors. `-o` writes versioned JSON only
