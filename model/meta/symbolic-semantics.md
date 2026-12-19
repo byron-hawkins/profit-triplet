@@ -79,10 +79,14 @@ possible semantic effects. Semantics differ between role declaration styles:
 - **type-style role:** In any expression where `VI` is accessed through a pointer:
   1. take role `R` from the pointer through which `VI` is accessed
   2. identify effect type(s) `E` on `VI` as either "read", "write" or both (according to golang semantics)
+     - ignore effects on any pointer `p` to `VI`, such as assignment pointing `p` to some other instance
+     - observe only effects on direct members of `VI`
   3. if for any member of `E`, its constraint list on `VI` does not contain `R`, raise analysis error
 - **reference-style role:** For each access to pointer `VI*`, including within an initialization:
   1. take role `R` from the `VI*`
   2. identify effect type(s) `E` on `VI*` as either "read", "write" or both (according to golang semantics)
+     - ignore effects on any members of type `VI` reachable through this `VI*`
+     - observe only effects on `VI*` itself, such as pointing `VI*` to some other `VI` instance
   3. if for any member of `E`, its constraint list on `VI*` does not contain `R`, raise analysis error
 Additional interpretation points:
 - where `VI` is accessed through an instance variable (i.e., not a pointer), no role association occurs
@@ -123,8 +127,11 @@ Immediate application is temporally designated to occur prior to semantic effect
   - where `&v` is specified, the role applies to the RAV pointer itself
   - otherwise the role applies to any direct (non-transitive) access through the RAV pointer
 Beyond the annotated line, further role propagation may occur tacitly at dataflow transitions:
-- at a call to a function defined within compilation scope, its annotation must explicitly specify a role
-  for the receiver/parameter corresponding to the RAV, and that role must match the RAV at the call site
+- role style determines semantics for function receiver and parameters:
+  - type-style: a callee defined within compilation scope must explicitly specify a role for any receiver or
+    parameter bringing a role from the call site, and that role must match the RAV at the call site
+  - reference-style: role is sticky for arguments and receiver of a call to a function defined within
+    compilation scope; raise analysis error if a conflicting role is explicitly defined by the callee
 - at an assignment where an RAV is the destination:
   - if the source operand is an address-taken expression on a non-pointer variable, role is sticky
   - for a pointer source operand, its role must already match the RAV
