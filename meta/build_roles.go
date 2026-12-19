@@ -127,7 +127,7 @@ func (roles buildRoleSet) declaration() string {
 	return out.String()
 }
 
-func roleDeclarationInsertionPoint(pkg *buildPackage, file *buildFile, lines []string) (int, error) {
+func packageDeclarationInsertionPoint(pkg *buildPackage, file *buildFile, lines []string) (int, error) {
 	end := file.ast.Name.End()
 	for _, declaration := range file.ast.Decls {
 		general, ok := declaration.(*ast.GenDecl)

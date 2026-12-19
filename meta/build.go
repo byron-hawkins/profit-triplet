@@ -25,10 +25,11 @@ type buildFile struct {
 }
 
 type buildAnnotation struct {
-	value     annotation
-	comment   *ast.Comment
-	lines     []int
-	roleLines []int
+	value      annotation
+	comment    *ast.Comment
+	lines      []int
+	roleLines  []int
+	stateLines []int
 }
 
 type buildModel struct {
@@ -45,16 +46,27 @@ type buildConstructor struct {
 	file    *buildFile
 }
 
+type buildCollection struct {
+	name        string
+	typeSrc     string
+	variable    string
+	elementType types.Type
+	file        *buildFile
+	line        int
+}
+
 type buildPackage struct {
-	info         packageInfo
-	fset         *token.FileSet
-	files        []*buildFile
-	pkg          *types.Package
-	typesInfo    *types.Info
-	models       []buildModel
-	constructors []buildConstructor
-	roleSets     []buildRoleSet
-	roleProblems map[*buildFile][]buildProblem
+	info               packageInfo
+	fset               *token.FileSet
+	files              []*buildFile
+	pkg                *types.Package
+	typesInfo          *types.Info
+	models             []buildModel
+	constructors       []buildConstructor
+	roleSets           []buildRoleSet
+	roleProblems       map[*buildFile][]buildProblem
+	collections        []buildCollection
+	collectionProblems map[*buildFile][]buildProblem
 }
 
 type generatedFile struct {
@@ -121,18 +133,19 @@ func runBuild(args []string, stdout, stderr io.Writer) (resultErr error) {
 		Replace map[string]string
 	}{Replace: make(map[string]string)}
 	var generated []generatedFile
-	checked, unchecked, constructorProbes, roleProbes, unsupported := 0, 0, 0, 0, 0
+	checked, unchecked, constructorProbes, roleProbes, stateProbes, unsupported := 0, 0, 0, 0, 0, 0
 	for _, info := range selected {
 		pkg, err := loadBuildPackage(info, exports)
 		if err != nil {
 			return err
 		}
 		for _, file := range pkg.files {
-			source, lineMap, inserted, count, skipped, constructors, roles, problems := expandBuildFile(pkg, file)
+			source, lineMap, inserted, count, skipped, constructors, roles, states, problems := expandBuildFile(pkg, file)
 			checked += count
 			unchecked += skipped
 			constructorProbes += constructors
 			roleProbes += roles
+			stateProbes += states
 			for _, problem := range problems {
 				fmt.Fprintf(stderr, "%s:%d: %s\n", file.path, problem.line, problem.message)
 			}
@@ -173,7 +186,19 @@ func runBuild(args []string, stdout, stderr io.Writer) (resultErr error) {
 			failed = true
 		}
 	}
-	fmt.Fprintf(stdout, "meta build: %d condition(s) submitted for compilation; %d model constructor invocation(s) submitted for compilation; %d role transition(s) submitted for compilation; %d other annotation item(s) not checked\n", checked, constructorProbes, roleProbes, unchecked)
+	totalChecked := checked + constructorProbes + roleProbes + stateProbes
+	elementLabel := "elements"
+	if totalChecked == 1 {
+		elementLabel = "element"
+	}
+	fmt.Fprintf(stdout, "meta build: %d checked %s\n", totalChecked, elementLabel)
+	fmt.Fprintf(stdout, "• Conditions: %d\n", checked)
+	fmt.Fprintf(stdout, "• Model constructor invocations: %d\n", constructorProbes)
+	fmt.Fprintf(stdout, "• Role transitions: %d\n", roleProbes)
+	fmt.Fprintf(stdout, "• Collection state operands: %d\n", stateProbes)
+	if unchecked != 0 {
+		fmt.Fprintf(stdout, "• Other annotation items not checked: %d\n", unchecked)
+	}
 	if unsupported != 0 || failed {
 		return fmt.Errorf("meta build: %d unsupported or unresolved check(s); compilation failed: %t", unsupported, failed)
 	}
@@ -248,6 +273,7 @@ func loadBuildPackage(info packageInfo, exports map[string]string) (*buildPackag
 				}
 				var lines []int
 				var roleLines []int
+				var stateLines []int
 				for i, line := range strings.Split(raw, "\n") {
 					line = strings.TrimSpace(line)
 					if strings.HasPrefix(line, "*   (?)") || strings.HasPrefix(line, "*   (!)") {
@@ -256,8 +282,11 @@ func loadBuildPackage(info packageInfo, exports map[string]string) (*buildPackag
 					if strings.HasPrefix(line, "*   (=)role:") {
 						roleLines = append(roleLines, p.fset.PositionFor(comment.Pos(), false).Line+i)
 					}
+					if strings.HasPrefix(line, "*   (+)state[") {
+						stateLines = append(stateLines, p.fset.PositionFor(comment.Pos(), false).Line+i)
+					}
 				}
-				bf.annotations = append(bf.annotations, buildAnnotation{a, comment, lines, roleLines})
+				bf.annotations = append(bf.annotations, buildAnnotation{a, comment, lines, roleLines, stateLines})
 			}
 		}
 		p.files = append(p.files, bf)
@@ -315,6 +344,7 @@ func loadBuildPackage(info packageInfo, exports map[string]string) (*buildPackag
 		}
 	}
 	p.roleSets, p.roleProblems = collectBuildRoleSets(p)
+	p.collections, p.collectionProblems = collectBuildCollections(p)
 	return p, nil
 }
 

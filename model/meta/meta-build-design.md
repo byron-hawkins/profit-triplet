@@ -68,17 +68,28 @@ complications arise.
   (type-style or reference-style), variable scope, and any type condition so
   the Go compiler checks names and types. These probes do not initialize or
   execute the maps, track role values, or validate transition semantics.
-- An explicitly selected conditions/projections check may succeed only for
-  its stated scope. Report other annotation categories as **not checked**,
-  with counts; do not imply that the whole specification was checked.
+- For each abstract collection declaration, generate a collision-free
+  package-level `[]T` placeholder. At each state detail, emit an unreachable
+  `append` probe at a scope where its operand is available. Check compatible
+  singleton operands directly; expand slice operands with `...` and array
+  operands through slicing before expansion. If the collection or operand
+  type is unresolved or the operand form is uncertain, report `NYI` rather
+  than guessing. These probes check Go names, scopes, and operand types only:
+  they do not execute updates, track per-instance collection contents, or
+  implement set/list union, intersection, or difference semantics.
+- A `meta build` invocation may succeed only for the compiler checks it
+  actually performs. Report annotation categories outside those checks as
+  **not checked**, with counts; do not imply that the whole specification
+  was checked.
   If a selected expression requires an unsupported scope, type, or
   transformation, report `NYI` for that feature at that annotation and
   return nonzero. Use `NYI (OFAM)` specifically for OFAM limitations.
   Report real syntax, name, or type errors distinctly.
 - Actual loop-head exit evaluation, role propagation/flow analysis, access
-  analysis, abstract collection updates, modeled-call lowering, and general
-  value-flow tracking are outside this phase. Do not silently drop them or
-  call their absence a semantic restriction.
+  analysis, abstract collection updates and set/list operation semantics,
+  modeled-call lowering, and general value-flow tracking are outside this
+  phase. Do not silently drop them or call their absence a semantic
+  restriction.
 
 ### Implementation
 
@@ -115,6 +126,11 @@ complications arise.
    transition probe in a dead block where its variable is in scope. `is`
    probes compare the lookup to the role constant; `becomes` probes assign
    the constant into the map. Map each check to its original annotation line.
+   Generate `[]T` placeholders for abstract collections and insert
+   `append` probes for state operands in dead blocks. Use variadic expansion
+   for slices and `array[:]...` for array operands. These statements only
+   make the compiler check operand typing; do not model or execute collection
+   updates.
 4. Invoke `go build -overlay` once per selected package with temporary
    replacement files and the applicable build flags. Direct each build to a
    distinct temporary **file**, not an output directory: this works for a
@@ -190,10 +206,10 @@ it.
   are compile-checked only at concrete uses as described in Phase 1; do not
   add speculative compatibility checks. Trust the declared models and
   report a missing binding only when a checked use needs it.
-- **Abstract collections and state:** start with explicitly declared local
-  collection types and simple operands, then add per-instance association,
-  set/list operations, collection operands, vector models, and contextual
-  restrictions. A compile check does not prove collection membership.
+- **Abstract collections and state:** compile-only `[]T` and append probes
+  are in Phase 1. Later work can add per-instance association, set/list
+  operation semantics, vector models, and contextual restrictions. A compile
+  check does not prove collection membership.
 - **Role and access semantics:** the compile-only role declaration and
   transition probes above do not track state. Any later semantic work should
   add role propagation through calls, assignments, and control-flow joins,

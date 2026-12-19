@@ -41,8 +41,11 @@ concrete model projections. Role declarations generate temporary enum and
 map declarations, and each role transition generates an unreachable map
 lookup or assignment that the compiler checks. This checks only Go names,
 scopes, and types; it does not track role values or validate transitions.
-Unchecked states are counted as not checked; annotation headers and bindings
-are not counted as separate items.
+Abstract collections generate temporary `[]T` placeholders, and each state
+operand generates an unreachable `append` probe. Slice operands are expanded
+with `...`; array operands are sliced before expansion. These probes check Go
+scope and operand types, not collection contents or set/list operation
+semantics. Annotation headers and bindings are not counted as separate items.
 Package dependencies are compiled, but their annotations are not
 checked unless explicitly selected. Supported build flags are `-tags`, `-mod`,
 `-modfile`, `-p`, `-gcflags`, `-asmflags`, `-ldflags`, `-buildvcs`,

@@ -96,10 +96,10 @@ func F() { // ordinary comment
 	if err := run([]string{"build"}, &stdout, &stderr); err != nil {
 		t.Fatalf("build with comments and directives: %v\nstdout: %s\nstderr: %s", err, stdout.String(), stderr.String())
 	}
-	if !strings.Contains(stdout.String(), "3 condition(s) submitted for compilation") {
+	if !strings.Contains(stdout.String(), "• Conditions: 3") {
 		t.Fatalf("unexpected output: %s", stdout.String())
 	}
-	if !strings.Contains(stdout.String(), "0 other annotation item(s) not checked") {
+	if strings.Contains(stdout.String(), "• Other annotation items not checked:") {
 		t.Fatalf("annotation headers were included in unchecked item count: %s", stdout.String())
 	}
 }
@@ -177,10 +177,13 @@ func F(x int, set *Holder) {
 		if err := run(test.args, &stdout, &stderr); err != nil {
 			t.Fatalf("run(%v): %v\nstdout: %s\nstderr: %s", test.args, err, stdout.String(), stderr.String())
 		}
-		if !strings.Contains(stdout.String(), test.count+" condition(s) submitted for compilation") {
+		if !strings.Contains(stdout.String(), "meta build: "+test.count+" checked elements") {
+			t.Fatalf("run(%v): unexpected total %s", test.args, stdout.String())
+		}
+		if !strings.Contains(stdout.String(), "• Conditions: "+test.count) {
 			t.Fatalf("run(%v): unexpected output %s", test.args, stdout.String())
 		}
-		if !strings.Contains(stdout.String(), "0 other annotation item(s) not checked") {
+		if strings.Contains(stdout.String(), "• Other annotation items not checked:") {
 			t.Fatalf("run(%v): data-model binding was counted as unchecked: %s", test.args, stdout.String())
 		}
 	}
@@ -194,9 +197,9 @@ func TestBuildInvokesModelConstructorsOnlyForConcreteCalls(t *testing.T) {
 		wantErr     bool
 		wantProbe   string
 	}{
-		{name: "matching constructor call", modelParam: "int", concreteUse: true, wantProbe: "1 model constructor invocation(s) submitted"},
+		{name: "matching constructor call", modelParam: "int", concreteUse: true, wantProbe: "• Model constructor invocations: 1"},
 		{name: "compiler rejects concrete mismatch", modelParam: "string", concreteUse: true, wantErr: true},
-		{name: "unused binding is not speculated about", modelParam: "string", wantProbe: "0 model constructor invocation(s) submitted"},
+		{name: "unused binding is not speculated about", modelParam: "string", wantProbe: "• Model constructor invocations: 0"},
 	}
 	old, err := os.Getwd()
 	if err != nil {
@@ -300,7 +303,7 @@ func Build(compare Compare) {
 	if err := run([]string{"build", "."}, &stdout, &stderr); err != nil {
 		t.Fatalf("build: %v\nstdout: %s\nstderr: %s", err, stdout.String(), stderr.String())
 	}
-	if !strings.Contains(stdout.String(), "1 model constructor invocation(s) submitted") {
+	if !strings.Contains(stdout.String(), "• Model constructor invocations: 1") {
 		t.Fatalf("generic imported constructor was not probed: %s", stdout.String())
 	}
 }
@@ -316,6 +319,9 @@ type Span struct{}
 /* @== roles: &Set {singular} */
 type Set struct{}
 
+/* @-F():
+ *   (?)pre-condition: set != nil
+ */
 func F(items []Item, set *Set) {
  /* @-F#Loop: loophead
   *   (=)role: item as *Span becomes fresh
@@ -348,10 +354,17 @@ func F(items []Item, set *Set) {
 	if err := run([]string{"build"}, &stdout, &stderr); err != nil {
 		t.Fatalf("build role probes: %v\nstdout: %s\nstderr: %s", err, stdout.String(), stderr.String())
 	}
-	if !strings.Contains(stdout.String(), "3 role transition(s) submitted for compilation") {
+	if !strings.Contains(stdout.String(), "meta build: 4 checked elements") ||
+		!strings.Contains(stdout.String(), "• Conditions: 1") ||
+		!strings.Contains(stdout.String(), "• Role transitions: 3") ||
+		!strings.Contains(stdout.String(), "• Collection state operands: 0") {
 		t.Fatalf("unexpected role transition count: %s", stdout.String())
 	}
-	if !strings.Contains(stdout.String(), "0 other annotation item(s) not checked") {
+	firstLine := strings.SplitN(stdout.String(), "\n", 2)[0]
+	if len(firstLine) > 60 {
+		t.Fatalf("summary line has %d characters: %q", len(firstLine), firstLine)
+	}
+	if strings.Contains(stdout.String(), "• Other annotation items not checked:") {
 		t.Fatalf("role transitions were counted as unchecked: %s", stdout.String())
 	}
 }
@@ -390,6 +403,118 @@ func F(item Item) {
 	}
 	if !strings.Contains(stderr.String(), "undefined: __metaTypeRoleSet0_missing") {
 		t.Fatalf("unknown role was not rejected by the compiler: %s", stderr.String())
+	}
+}
+
+func TestBuildCompilesCollectionStateOperands(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{
+		"go.mod": "module example.test/states\n\ngo 1.25.0\n",
+		"sample.go": `package sample
+type Node struct{}
+/* @={N *Node}
+ * @=[L *Node]
+ */
+type Set struct{}
+
+func (set *Set) AddOne(node *Node) {
+ /* @-Set.AddOne():
+  *   (+)state[N]: ∪ node
+  */
+	_ = node
+}
+
+func (set *Set) AddSlice(nodes []*Node) {
+ /* @-Set.AddSlice():
+  *   (+)state[N]: ∪ nodes
+  */
+	_ = nodes
+}
+
+func (set *Set) AddArray(nodes [2]*Node) {
+ /* @-Set.AddArray():
+  *   (+)state[N]: ∪ nodes
+  */
+	_ = nodes
+}
+
+func (set *Set) IntersectList(nodes []*Node) {
+ /* @-Set.IntersectList():
+  *   (+)state[L]: ∩ nodes
+  */
+	_ = nodes
+}
+
+func (set *Set) Return(node *Node) {
+ /* @-Set.Return():
+  *   (+)state[N]: ∪ node
+  */
+	return
+}
+`,
+	}
+	for name, content := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(old) })
+	var stdout, stderr bytes.Buffer
+	if err := run([]string{"build"}, &stdout, &stderr); err != nil {
+		t.Fatalf("build state probes: %v\nstdout: %s\nstderr: %s", err, stdout.String(), stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "meta build: 5 checked elements") ||
+		!strings.Contains(stdout.String(), "• Collection state operands: 5") {
+		t.Fatalf("unexpected state probe count: %s", stdout.String())
+	}
+	if strings.Contains(stdout.String(), "• Other annotation items not checked:") {
+		t.Fatalf("state operands were counted as unchecked: %s", stdout.String())
+	}
+}
+
+func TestBuildCompilerRejectsIncompatibleCollectionStateOperand(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{
+		"go.mod": "module example.test/invalidstate\n\ngo 1.25.0\n",
+		"sample.go": `package sample
+type Node struct{}
+/* @={N *Node} */
+type Set struct{}
+
+func (set *Set) Add(value string) {
+ /* @-Set.Add():
+  *   (+)state[N]: ∪ value
+  */
+	_ = value
+}
+`,
+	}
+	for name, content := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(old) })
+	var stdout, stderr bytes.Buffer
+	if err := run([]string{"build"}, &stdout, &stderr); err == nil {
+		t.Fatal("expected incompatible state operand to fail compilation")
+	}
+	if !strings.Contains(stderr.String(), "cannot use value (variable of type string) as *Node value in argument to append") {
+		t.Fatalf("incompatible state operand was not rejected by the compiler: %s", stderr.String())
 	}
 }
 

@@ -33,10 +33,10 @@ type buildConstructorInsertion struct {
 	insertion buildInsertion
 }
 
-func expandBuildFile(pkg *buildPackage, file *buildFile) ([]byte, []int, []bool, int, int, int, int, []buildProblem) {
+func expandBuildFile(pkg *buildPackage, file *buildFile) ([]byte, []int, []bool, int, int, int, int, int, []buildProblem) {
 	edits := make(map[int][]buildInsertion)
 	var problems []buildProblem
-	checked, unchecked, roleProbes := 0, 0, 0
+	checked, unchecked, roleProbes, stateProbes := 0, 0, 0, 0
 	used := make(map[string]bool)
 	ast.Inspect(file.ast, func(n ast.Node) bool {
 		if id, ok := n.(*ast.Ident); ok {
@@ -60,20 +60,31 @@ func expandBuildFile(pkg *buildPackage, file *buildFile) ([]byte, []int, []bool,
 	}
 	problems = append(problems, constructorProblems...)
 	problems = append(problems, pkg.roleProblems[file]...)
+	problems = append(problems, pkg.collectionProblems[file]...)
 	for _, roles := range pkg.roleSets {
 		if roles.file != file {
 			continue
 		}
-		insertLine, err := roleDeclarationInsertionPoint(pkg, file, lines)
+		insertLine, err := packageDeclarationInsertionPoint(pkg, file, lines)
 		if err != nil {
 			problems = append(problems, buildProblem{roles.line, err.Error()})
 			continue
 		}
 		edits[insertLine] = append(edits[insertLine], buildInsertion{roles.line, roles.declaration()})
 	}
+	for _, collection := range pkg.collections {
+		if collection.file != file {
+			continue
+		}
+		insertLine, err := packageDeclarationInsertionPoint(pkg, file, lines)
+		if err != nil {
+			problems = append(problems, buildProblem{collection.line, err.Error()})
+			continue
+		}
+		edits[insertLine] = append(edits[insertLine], buildInsertion{collection.line, collection.declaration()})
+	}
 	for _, annotation := range file.annotations {
 		a := annotation.value
-		unchecked += len(a.States)
 		target := nextBuildTarget(file.ast, annotation.comment.End())
 		detailIndex := 0
 		roleLineIndex := 0
@@ -124,6 +135,30 @@ func expandBuildFile(pkg *buildPackage, file *buildFile) ([]byte, []int, []bool,
 			edits[insertLine] = append(edits[insertLine], buildInsertion{line, text})
 			checked++
 		}
+		for i, state := range a.States {
+			if i >= len(annotation.stateLines) {
+				problems = append(problems, buildProblem{pkg.fset.PositionFor(annotation.comment.Pos(), false).Line, "internal error: missing collection state location"})
+				continue
+			}
+			line := annotation.stateLines[i]
+			placement := "post-condition"
+			if _, ok := target.(*ast.ReturnStmt); ok {
+				placement = "pre-condition"
+			}
+			insertLine, pos, reason := buildInsertionPoint(pkg, file, annotation.comment, target, placement, a.Labels, lines)
+			if reason != "" {
+				problems = append(problems, buildProblem{line, "NYI: " + reason})
+				continue
+			}
+			probe, err := buildCollectionStateProbe(pkg, file, state, pos)
+			if err != nil {
+				problems = append(problems, buildProblem{line, err.Error()})
+				continue
+			}
+			text := "if false {\n_ = " + probe + "\n}\n"
+			edits[insertLine] = append(edits[insertLine], buildInsertion{line, text})
+			stateProbes++
+		}
 	}
 	var out strings.Builder
 	var mapping []int
@@ -142,7 +177,7 @@ func expandBuildFile(pkg *buildPackage, file *buildFile) ([]byte, []int, []bool,
 			inserted = append(inserted, false)
 		}
 	}
-	return []byte(out.String()), mapping, inserted, checked, unchecked, constructorCount, roleProbes, problems
+	return []byte(out.String()), mapping, inserted, checked, unchecked, constructorCount, roleProbes, stateProbes, problems
 }
 
 func buildConstructorProbes(pkg *buildPackage, file *buildFile, lines []string) ([]buildConstructorInsertion, int, []buildProblem) {
