@@ -1,20 +1,43 @@
 
+# Symbolic annotation kinds
 
+## Global operators
 
+In fragments of golang code within annotations, language syntax is extended with operations that resolve to
+abstract symbolic components. For each specific extension, syntax and semantics are described in this section,
+and referenced by name from the symbolic kinds section.
+
+### Model Projection
+
+Meta keyword `.{model}` selects a summary model as follows:
+- resolve the receiver type of `.{model}` to type `T`, removing any `*` but accounting for its starness
+- obtain the <data-model-name> `M` from the matching <summary-annotation> `A`, where:
+  - <summary-label> of `A` is `data-model`
+  - a <summary-binding-source> of `A` matches `T`
+  - analysis fails if no such `data-model` can be found
+- resolve `.{model}` to the instance of `M` that has been associated by its <summary-binding>
+  - in case of `T` starness, translated operations apply to `M*`
+
+### Abstract Collection Selector
+
+For any golang type `T` defined with an <abstract-collection-annotation>, when referenced within annotation
+golang fragments, `T` implicitly contains each <abstract-collection> as a field `F` taking (a) its name from
+the <abstract-collection-name> and (b) its type corresponding to outlines in <abstract-data-structure>. Any
+reference to such a synthetic field resolves to the abstract collection and is limited to its operations.
+- name collisions between an abstract collection name and a name of any `T` member raises analysis error
+
+## Symbolic kinds
+
+Grammar locators for the following list of symbolic kinds are imported by `symbolic-abstraction.bnf`.
 
 ### <go> Block of free-form golang code
 
+- a Model Projection is resolved according to the global rule
+- an Abstract Collection Selector is resolved according to the global rule
+
 **Grammar Locator:**
 
-free-form inline golang, non-empty, excluding newline and "*/", where:
-- model projection form `.{model}` selects the summary model as follows:
-  - resolve the receiver type of `.{model}` to type `T`, removing any `*` but accounting for its starness
-  - obtain the <data-model-name> `M` from the matching <summary-annotation> `A`, where:
-    - <summary-label> of `A` is `data-model`
-    - a <summary-binding-source> of `A` matches `T`
-    - analysis fails if no such `data-model` can be found
-  - resolve `.{model}` to the instance of `M` that has been associated by its <summary-binding>
-    - in case of `T` starness, translated operations apply to `M*`
+free-form inline golang, non-empty, excluding newline and "*/", supporting global operator Model Projection.
 
 ### <go-type> A golang type reference
 
@@ -40,6 +63,7 @@ a valid golang expression with the following limitations:
 - every dot-dereferenced pointer must be proven non-nil,
   otherwise analysis stops with an "unknown value flow" error
 - summary selector form `.{model}` is prohibited
+- an Abstract Collection Selector is resolved according to the global rule
 - every subscripted variable must be resolved to the same kind of collection
   on all value flow paths, limited to base kinds { array, slice, map }, where:
   - array size and slice length may differ per value flow path

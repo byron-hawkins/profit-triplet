@@ -51,13 +51,18 @@ annotation forms do not define policies or associations.
 AC membership is purely abstract: it is not initialized from, or
 automatically kept in sync with, a Go field or a data-model field.
 
+A collection selector resolves to the synthetic member specified in
+[`symbolic-kinds.md`](./symbolic-kinds.md). Its expression restrictions,
+per-instance association, and collection operations are specified in
+[`symbolic-semantics.md`](./symbolic-semantics.md).
+
 A state annotation may occur only on a method declared for the Go type that
-declares the named AC, or on a statement in that method's body. It may not
-occur in a nested function literal or a different function. The update
-applies to the named AC associated with the actual receiver instance for
-that method invocation, including when the receiver is accessed through an
-alias. For example, `state[S]` in a `PriceSpanSet` method updates `S` for
-that invocation's receiver. A state annotation outside the required method
+declares the selected AC, or on a statement in that method's body. It may not
+occur in a nested function literal or a different function. The selector must
+identify the AC associated with the actual receiver instance for that method
+invocation, including when the receiver is accessed through an alias. For
+example, `state[set.S]` in a `PriceSpanSet` method with receiver `set`
+updates that receiver's `S`. A state annotation outside the required method
 context is a specification error.
 
 ## Why this is not encoded in the BNF

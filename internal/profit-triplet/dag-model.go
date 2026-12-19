@@ -10,6 +10,10 @@ import (
 
 /* artificial null use of import */ var _ *interval.SearchTree[*Span,int]
 
+func NodeIdComparator(a, b *Node) int {
+  return a.index - b.index
+}
+
 /* @== roles: &PriceSpanSet {singular} */
 
 type SpanSetComparator = func(int, int) int
@@ -266,38 +270,6 @@ func InputSizeBounds(index int, ss *SpanSet, input []util.Input) (bool) {
 
 func PurchasableTrio(a Item, b Item, c Item) (bool) {
   return a.id() < b.id() && b.id() < c.id() && a.Span().Price < b.Span().Price && b.Span().Price < c.Span().Price
-}
-
-func PurchasableTriosOnPaths(all []Item) (bool) {
-  indexer := func(a, b Item) int {
-  	return int(a.id() - b.id())
-  }
-
-  if len(all) < 3 { return true }
-
-  for i, item1 := range all[ :len(all)-2] {
-    for j, item2 := range all[i+1 : len(all)-1] {
-      for _, item3 := range all[i+j+2 : len(all)] {
-        trio := [3]Item { item1, item2, item3 }
-        slices.SortFunc(trio[:], indexer)
-        c := PurchaseStepwiseReachable(trio[0], trio[1]) && PurchaseStepwiseReachable(trio[1], trio[2])
-        if c != PurchasableTrio(trio[0], trio[1], trio[2]) { return false }
-      }
-    }
-  }
-  return true
-}
-
-func AllPathTriosPurchasable(all []Item) (bool) {
-  for _, item := range all {
-    for _, i := range item.Node().in {
-      if i.id() >= item.id() || i.Span().Price >= item.Span().Price { return false }
-    }
-    for _, o := range item.Node().out {
-      if o.id() <= item.id() || o.Span().Price <= item.Span().Price { return false }
-    }
-  }
-  return true
 }
 
 func OrderedIntersection(matches []*Span) (bool) {

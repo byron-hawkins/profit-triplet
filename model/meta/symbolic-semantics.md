@@ -254,7 +254,20 @@ collection's state is associated with each instance of that Go type and starts e
 
 **Semantics**
 
-Declares an abstract collection (AC) with a kind (`set` or `list`), an element name, and a Go element type.
+Declares an abstract collection (AC) with a kind (`set` or `list`), a collection name, and a golang type `E`
+for collection elements. In a referntial integrity check, a golang type `T` is associated with each kind:
+- `set`: `type T = map[E]struct{}` with operations on a hypothetical `var t T` limited to:
+  - `len(t)`
+  - `t.containsEquivalent(e, equivalence Comparator[E])` for some `e E` as:
+    - `for key, _ := range t { if equivalence(key, e) == 0 { return true } }; return false`
+  - `t.sequence(comparator Comparator[E])` as:
+    - `slices.SortedFunc(maps.Keys(t), comparator)`
+- `list`: `type T = []E` supporting limited operations:
+  - any readonly operation
+  - `t.containsEquivalent(e, equivalence Comparator[E])` for some `e E` as:
+    - `for _, te := range t { if equivalence(te, e) == 0 { return true } }; return false`
+  - `t.sequence(comparator Comparator[E])` as `return slices.SortedFunc(slices.Values(t), comparator)`
+Operations refer to an implicit meta declaration: `type Comparator[T any] = func(T, T) int`.
 
 ### <state> Maintain content of <abstract-collection-annotation> members
 
@@ -300,4 +313,9 @@ comparable element type and use Go `==`.
 List element equality is Go `==` under the same comparability requirement. The source expression's slice or
 vector order and multiplicity are preserved when forming its operand sequence.
 
+### <abstract-collection-selector> identify an abstract collection
 
+**Semantics**
+
+Identical to <go-expression>, additionally requiring, as its final dot-delimited term, the name of an abstract
+collection associated with the resolved type of the complete preceding expression stem.

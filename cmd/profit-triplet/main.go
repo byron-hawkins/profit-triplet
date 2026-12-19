@@ -25,6 +25,7 @@ func main() {
 	input := util.Generate(itemcount)
 
   /* @-main#FreshSet:
+   *   (?)post-condition: len(set.N) == 0 && set.ItemIndex == 0
    *   (=)role: &set becomes singular
    */
  	set := dag.NewPriceSpanSet() /* @= read */

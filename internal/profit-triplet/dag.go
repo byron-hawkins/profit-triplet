@@ -20,14 +20,15 @@ type Item interface {
   Enable(to Item)
 }
 
+/* @== roles: {active} */
 type Node struct {
-	index  int
+	index  int  /* @= read */
 
-	Margin int
-	Best   [3]int
+	Margin int     /* @= read */
+	Best   [3]int  /* @= read, write */
 
-	in  []Item
-	out []Item
+	in  []Item  /* @= read, write */
+	out []Item  /* @= read, write */
 }
 
 func (self *Node) String() string {
@@ -63,8 +64,8 @@ func (self *Span) Span() *Span { return self }
 func (self *Span) Bounded() (bool) { return self.Bound < unbounded }
 
 type Twin struct {
-  node *Node
-  span *Span
+  node *Node  /* @= read */
+  span *Span  /* @= read, write {detached} */
 }
 
 func (self *Twin) String() string { return self.span.String() }
@@ -107,7 +108,6 @@ const unbounded = math.MaxInt32
 type PriceSpanSet struct {
   ItemIndex int
   roots []Item
-  all []Item
   tree *interval.SearchTree[*Span,int]
 }
 
@@ -136,7 +136,8 @@ func (set *PriceSpanSet) newNode(margin int) (*Node) {
 
   /* @-newNode#Construct:
    *   (?)post-condition: node.Margin == margin && node.Best == [3]int{ margin, 0, 0 } && len(node.in) == 0 && len(node.out) == 0
-   *   (+)state[N]: ∪ node
+   *   (=)role: node becomes active
+   *   (+)state[set.N]: ∪ node
    */
   node := &Node {
 		set.ItemIndex,
@@ -146,7 +147,6 @@ func (set *PriceSpanSet) newNode(margin int) (*Node) {
 		make([]Item, 0),
 	}
   set.ItemIndex++
-  /* @-newNode#UniverseAppend: call */
   return node
 }
 
@@ -154,10 +154,9 @@ func (set *PriceSpanSet) newNode(margin int) (*Node) {
 func (set *PriceSpanSet) newSpan(input *util.Input) (*Span, error) {
 	/* @-PriceSpanSet.newSpan#Construct:
    *   (=)role: span becomes fresh
-   *   (+)state[S]: ∪ span.node
+   *   (+)state[set.S]: ∪ span.node
    */
   span := &Span { set.newNode(input.Margin), make([]*Twin, 0), input.Price, unbounded }
-  set.all = append(set.all, span)
 	/* @-PriceSpanSet.newSpan#Insert: call
    *   (!)pre-condition[TUS]: !set.tree.{model}.containsItem(span.id())
    *   (?)post-condition[TUS]: e != nil || set.tree.{model}.containsItem(span.id())
@@ -175,10 +174,9 @@ func (set *PriceSpanSet) newSpan(input *util.Input) (*Span, error) {
 func (set *PriceSpanSet) newTwin(input *util.Input, span *Span) (*Twin) {
 	/* @-PriceSpanSet.newTwin#Construct:
    *   (=)role: twin becomes twinned
-   *   (+)state[T]: ∪ twin.node
+   *   (+)state[set.T]: ∪ twin.node
    */
   twin := &Twin { set.newNode(input.Margin), span }
-  set.all = append(set.all, twin)
 	/* @-PriceSpanSet.newTwin#Join */
   span.twins = append(span.twins, twin)
 	/* @-PriceSpanSet.newTwin#return */
@@ -186,28 +184,30 @@ func (set *PriceSpanSet) newTwin(input *util.Input, span *Span) (*Twin) {
 }
 
 /* @-PriceSpanSet.makeTwin():
- *   (=)role: source is twinned
+ *   (=)role: source is detached
  *   (=)role: span is attached
  */
 func (set *PriceSpanSet) makeTwin(source *Span, span *Span) {
-  last := len(set.all)-1
-  for i, item := range set.all {
-    if item.id() == source.id() {
-      set.all[i] = set.all[last]
-      set.all = set.all[:last]
-      break
-    }
+	/* @-PriceSpanSet.makeTwin#Transitive: loophead
+   *   (=)role: twin becomes detached
+   */
+  for _, twin := range source.twins {
+	  /* @-PriceSpanSet.makeTwin#TransitivelyRebind:
+     *   (=)role: twin becomes attached
+     */
+    twin.span = span
+	  /* @-PriceSpanSet.makeTwin#TransitivelyRelocate */
+    span.twins = append(span.twins, twin)
   }
-  if last < len(set.all) { panic(fmt.Sprintf("Failed to locate source span %v in PriceSpanSet.all", source.id())) }
-
-  span.twins = append(span.twins, source.twins...)
 
 	/* @-PriceSpanSet.makeTwin#Construct:
    *   (=)role: source becomes zombie
-   *   (+)state[T]: ∪ source.node
+   *   (+)state[set.T]: ∪ source.node
    */
   twin := &Twin { source.node, span }
-  set.all = append(set.all, twin)
+	/* @-PriceSpanSet.makeTwin#Bind:
+   *   (=)role: twin becomes twinned
+   */
   span.twins = append(span.twins, twin)
   for _, incoming := range twin.node.in {
     index := -1
@@ -275,8 +275,6 @@ func (set *PriceSpanSet) String() string {
  *   (?)pre-condition: PriceBounds(input)
  *   (?)pre-condition: InputSizeBounds(set.ItemIndex, set.tree.{model}, input)
  *   (?)pre-condition: set.ItemIndex > 0 || len(set.tree.{model}.set) == 0
- *   (?)post-condition: PurchasableTriosOnPaths(set.all)
- *   (?)post-condition: AllPathTriosPurchasable(set.all)
  *   (=)role: &set is singular
  */
 func (set *PriceSpanSet) GraphWalk(input []util.Input) {
@@ -439,7 +437,7 @@ func (set *PriceSpanSet) matchProxy(match *Span, proxy Item) (error) {
 	/* @-PriceSpanSet.matchProxy#Delete: call
    *   (!)pre-condition[TUS]: TreeExcludesTwins(set.tree.{model}, match)
    *   (=)role: match becomes detached
-   *   (+)state[S]: \ match.node
+   *   (+)state[set.S]: \ match.node
    */
 	set.tree.Delete(match.Span().Price, match.Span().Bound)
   /* @-PriceSpanSet.matchProxy#FindSameInterval: call */
@@ -453,7 +451,6 @@ func (set *PriceSpanSet) matchProxy(match *Span, proxy Item) (error) {
 	/* @-PriceSpanSet.matchProxy#CheckSameInterval: predicate */
 	if twinned {
 		/* @-PriceSpanSet.matchProxy#makeTwin: call
-     *   (=)role: match becomes twinned
      *   (=)role: existing is attached
      */
     set.makeTwin(match, existing)
@@ -464,7 +461,7 @@ func (set *PriceSpanSet) matchProxy(match *Span, proxy Item) (error) {
      *   (?)pre-condition[TUS]: !set.tree.{model}.containsItem(match.id())
      *   (?)pre-condition[TUS]: match != proxy
      *   (=)role: match becomes attached
-     *   (+)state[S]: ∪ match.node
+     *   (+)state[set.S]: ∪ match.node
      */
 		return set.tree.Insert(match.Price, match.Bound, match)
 	}

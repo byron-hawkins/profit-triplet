@@ -69,7 +69,7 @@
 
 <maybe-state-list> ::= <state-list> | ""
 <state-list> ::= <state> | <state> <state-list>
-<state> ::= <newline> "  (+)state[" <abstract-collection-name> "]: " <state-operator> <go-expression>
+<state> ::= <newline> "  (+)state[" <abstract-collection-selector> "]: " <state-operator> <go-expression>
 <state-operator> ::= "∪" | "∩" | "\\"
 
 <maybe-induction-goal> ::= <induction-goal> | ""
@@ -108,6 +108,7 @@
 <state>
 <abstract-set>
 <abstract-list>
+<abstract-collection-selector>
 <role-declaration-annotation>
 <role-declaration-list>
 <access-annotation>
