@@ -53,7 +53,8 @@ func expandBuildFile(pkg *buildPackage, file *buildFile) ([]byte, []int, []bool,
 			}
 		}
 	}
-	lines := strings.SplitAfter(string(stripBuildComments(pkg.fset, file)), "\n")
+	source := injectBuildCollectionFields(pkg.fset, file, stripBuildComments(pkg.fset, file), pkg.collections)
+	lines := strings.SplitAfter(string(source), "\n")
 	constructorInsertions, constructorCount, constructorProblems := buildConstructorProbes(pkg, file, lines)
 	for _, insertion := range constructorInsertions {
 		edits[insertion.atLine] = append(edits[insertion.atLine], insertion.insertion)
@@ -71,17 +72,6 @@ func expandBuildFile(pkg *buildPackage, file *buildFile) ([]byte, []int, []bool,
 			continue
 		}
 		edits[insertLine] = append(edits[insertLine], buildInsertion{roles.line, roles.declaration()})
-	}
-	for _, collection := range pkg.collections {
-		if collection.file != file {
-			continue
-		}
-		insertLine, err := packageDeclarationInsertionPoint(pkg, file, lines)
-		if err != nil {
-			problems = append(problems, buildProblem{collection.line, err.Error()})
-			continue
-		}
-		edits[insertLine] = append(edits[insertLine], buildInsertion{collection.line, collection.declaration()})
 	}
 	for _, annotation := range file.annotations {
 		a := annotation.value
@@ -155,7 +145,7 @@ func expandBuildFile(pkg *buildPackage, file *buildFile) ([]byte, []int, []bool,
 				problems = append(problems, buildProblem{line, err.Error()})
 				continue
 			}
-			text := "if false {\n_ = " + probe + "\n}\n"
+			text := "if false {\n" + probe + "\n}\n"
 			edits[insertLine] = append(edits[insertLine], buildInsertion{line, text})
 			stateProbes++
 		}
@@ -353,7 +343,7 @@ func constructorInsertion(pkg *buildPackage, call *ast.CallExpr, parents map[ast
 	}
 	end := pkg.fset.PositionFor(statement.End(), false)
 	if end.Line > len(lines) || end.Column < 1 || end.Column-1 > len(lines[end.Line-1]) ||
-		strings.TrimSpace(lines[end.Line-1][end.Column-1:]) != "" {
+		!onlyBuildComments(lines[end.Line-1][end.Column-1:]) {
 		return 0, buildInsertion{}, fmt.Errorf("NYI: modeled constructor statement does not end on its own line")
 	}
 	var args []string
@@ -457,13 +447,22 @@ func buildInsertionPoint(pkg *buildPackage, file *buildFile, comment *ast.Commen
 		default:
 			return 0, token.NoPos, "postcondition after a compound or terminating statement"
 		}
-		if end.Line > len(lines) || strings.TrimSpace(lines[end.Line-1][end.Column-1:]) != "" {
+		if end.Line > len(lines) || !onlyBuildComments(lines[end.Line-1][end.Column-1:]) {
 			return 0, token.NoPos, "statement does not end on its own line"
 		}
 		return end.Line + 1, node.End() + 1, ""
 	default:
 		return 0, token.NoPos, "annotation is not attached to a supported function or statement"
 	}
+}
+
+func onlyBuildComments(text string) bool {
+	var scan scanner.Scanner
+	file := token.NewFileSet().AddFile("", -1, len(text))
+	valid := true
+	scan.Init(file, []byte(text), func(token.Position, string) { valid = false }, 0)
+	_, tok, _ := scan.Scan()
+	return valid && tok == token.EOF
 }
 
 type projectionReplacement struct {

@@ -318,6 +318,8 @@ type Item interface{}
 type Span struct{}
 /* @== roles: &Set {singular} */
 type Set struct{}
+/* @={N string} */
+type Other struct{}
 
 /* @-F():
  *   (?)pre-condition: set != nil
@@ -419,37 +421,53 @@ type Set struct{}
 
 func (set *Set) AddOne(node *Node) {
  /* @-Set.AddOne():
-  *   (+)state[N]: ∪ node
+  *   (+)state[set.N]: ∪ node
   */
 	_ = node
 }
 
 func (set *Set) AddSlice(nodes []*Node) {
  /* @-Set.AddSlice():
-  *   (+)state[N]: ∪ nodes
+  *   (+)state[set.N]: ∪ nodes
   */
 	_ = nodes
 }
 
 func (set *Set) AddArray(nodes [2]*Node) {
  /* @-Set.AddArray():
-  *   (+)state[N]: ∪ nodes
+  *   (+)state[set.N]: ∪ nodes
   */
 	_ = nodes
 }
 
 func (set *Set) IntersectList(nodes []*Node) {
  /* @-Set.IntersectList():
-  *   (+)state[L]: ∩ nodes
+  *   (+)state[set.L]: ∩ nodes
   */
 	_ = nodes
 }
 
 func (set *Set) Return(node *Node) {
  /* @-Set.Return():
-  *   (+)state[N]: ∪ node
+  *   (+)state[set.N]: ∪ node
   */
 	return
+}
+
+func (set *Set) Indexed(node *Node) {
+ sets := [1]*Set{set}
+ _ = sets
+ /* @-Set.Indexed#Check:
+  *   (+)state[sets[0].N]: ∪ node
+  */
+ _ = node
+}
+
+func (set *Set) IndexedOperand(nodes []*Node) {
+ /* @-Set.IndexedOperand#Check:
+  *   (+)state[set.N]: ∪ nodes[0]
+  */
+ _ = nodes
 }
 `,
 	}
@@ -470,8 +488,8 @@ func (set *Set) Return(node *Node) {
 	if err := run([]string{"build"}, &stdout, &stderr); err != nil {
 		t.Fatalf("build state probes: %v\nstdout: %s\nstderr: %s", err, stdout.String(), stderr.String())
 	}
-	if !strings.Contains(stdout.String(), "meta build: 5 checked elements") ||
-		!strings.Contains(stdout.String(), "• Collection state operands: 5") {
+	if !strings.Contains(stdout.String(), "meta build: 7 checked elements") ||
+		!strings.Contains(stdout.String(), "• Collection state operands: 7") {
 		t.Fatalf("unexpected state probe count: %s", stdout.String())
 	}
 	if strings.Contains(stdout.String(), "• Other annotation items not checked:") {
@@ -490,7 +508,7 @@ type Set struct{}
 
 func (set *Set) Add(value string) {
  /* @-Set.Add():
-  *   (+)state[N]: ∪ value
+  *   (+)state[set.N]: ∪ value
   */
 	_ = value
 }
@@ -513,8 +531,60 @@ func (set *Set) Add(value string) {
 	if err := run([]string{"build"}, &stdout, &stderr); err == nil {
 		t.Fatal("expected incompatible state operand to fail compilation")
 	}
-	if !strings.Contains(stderr.String(), "cannot use value (variable of type string) as *Node value in argument to append") {
+	if !strings.Contains(stderr.String(), "cannot use value (variable of type string) as *Node value in map index") {
 		t.Fatalf("incompatible state operand was not rejected by the compiler: %s", stderr.String())
+	}
+}
+
+func TestBuildCollectionSelectorFromDependency(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{
+		"go.mod": "module example.test/collections\n\ngo 1.25.0\n",
+		"dep/dep.go": `package dep
+/* @={N int}
+ * @={Unused []int}
+ */
+type Set struct{}
+/* @={broken */
+type Unrelated struct{}
+`,
+		"sample.go": `package sample
+import "example.test/collections/dep"
+/* @-Check():
+ *   (?)pre-condition: len(set.N) == 0
+ */
+func Check(set *dep.Set) {
+ /* @-Check#Copy:
+  *   (?)post-condition: len(copy.N) == 0
+  */
+ copy := set /* @= read */
+ _ = copy
+}
+`,
+	}
+	for name, content := range files {
+		path := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(old) })
+	var stdout, stderr bytes.Buffer
+	if err := run([]string{"build", "."}, &stdout, &stderr); err != nil {
+		t.Fatalf("build cross-package collection: %v\nstdout: %s\nstderr: %s", err, stdout.String(), stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "• Conditions: 2") {
+		t.Fatalf("unexpected output: %s", stdout.String())
 	}
 }
 

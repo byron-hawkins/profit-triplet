@@ -41,13 +41,15 @@ concrete model projections. Role declarations generate temporary enum and
 map declarations, and each role transition generates an unreachable map
 lookup or assignment that the compiler checks. This checks only Go names,
 scopes, and types; it does not track role values or validate transitions.
-Abstract collections generate temporary `[]T` placeholders, and each state
-operand generates an unreachable `append` probe. Slice operands are expanded
-with `...`; array operands are sliced before expansion. These probes check Go
-scope and operand types, not collection contents or set/list operation
+Abstract collections generate temporary synthetic fields: sets use
+`map[T]struct{}` and lists use `[]T`. State operands generate unreachable
+probes for the qualified collection selector and operand. These probes check
+Go scope and operand types, not collection contents or set/list operation
 semantics. Annotation headers and bindings are not counted as separate items.
-Package dependencies are compiled, but their annotations are not
-checked unless explicitly selected. Supported build flags are `-tags`, `-mod`,
+Referenced dependency collection fields are added to the overlay as needed;
+dependency annotations are not checked unless explicitly selected. Synthetic
+fields may make unkeyed struct literals fail compilation. Cross-package and
+generic collection state targets are currently `NYI`. Supported build flags are `-tags`, `-mod`,
 `-modfile`, `-p`, `-gcflags`, `-asmflags`, `-ldflags`, `-buildvcs`,
 `-race`, `-trimpath`, `-a`, and `-v`; other flags and cgo are `NYI`.
 Successful compilation does not prove a condition or validate a model.
@@ -64,7 +66,8 @@ bindings, role declarations, access constraints, and role transitions, as
 well as summary labels, goal tags, equivalence sets, and conditions. Role
 transitions occur in the `invariants` list alongside conditions, preserving
 their source order. Each transition records its `verb` (`is` or `becomes`)
-and optional `type_condition`. The format does not contain Go ASTs or
+and optional `type_condition`. A state's `collection` contains its full
+qualified selector. The format does not contain Go ASTs or
 resolved symbols.
 
 This is a syntax-only implementation of the annotation forms described in

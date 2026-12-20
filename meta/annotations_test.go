@@ -35,7 +35,9 @@ func TestAnnotations(t *testing.T) {
 		{"element colon two spaces", "/* @-Item.Link():  */", "element"},
 		{"element multiline closing", "/* @-Item.Link() \n */", "element"},
 		{"element labels", "/* @-Item.Link#Step: call, predicate*/", "element"},
-		{"element state", "/* @-Set.Add#Step: call\n *   (?)pre-condition[T]: x != nil\n *   (+)state[N]: ∪ x\n */", "element"},
+		{"element state", "/* @-Set.Add#Step: call\n *   (?)pre-condition[T]: x != nil\n *   (+)state[set.N]: ∪ x\n */", "element"},
+		{"indexed state selector", "/* @-Set.Add#Step:\n *   (+)state[sets[index[0]].N]: ∪ x\n */", "element"},
+		{"state selector string bracket", "/* @-Set.Add#Step:\n *   (+)state[sets[\"]\"].N]: ∪ x\n */", "element"},
 		{"element inline alias", "/* @-F(): alias func F() int { return 1 } */", "element"},
 		{"data model", "/* @+Tree: data-model\n *   (=)binding: interval.Tree[*Span,int]\n */", "summary"},
 		{"constructor", "/* @+Tree: constructor\n *   (=)binding: pkg.NewTree\n *   (=)binding: initializer\n */", "summary"},
@@ -102,13 +104,15 @@ func TestInvalidAnnotations(t *testing.T) {
 		{"element id containing tab", "/* @-Function#return\tvalue */"},
 		{"element invalid label", "/* @-F#X: mystery*/"},
 		{"state malformed", "/* @-F#X:\n *   (+)state[S] ∪ x\n */"},
-		{"state invalid operand", "/* @-F#X:\n *   (+)state[S]: ∪ x +\n */"},
-		{"state model call", "/* @-F#X:\n *   (+)state[S]: ∪ @M()\n */"},
-		{"state call", "/* @-F#X:\n *   (+)state[S]: ∪ f(x)\n */"},
-		{"state conversion", "/* @-F#X:\n *   (+)state[S]: ∪ T(x)\n */"},
-		{"state nested call", "/* @-F#X:\n *   (+)state[S]: ∪ x[f()]\n */"},
-		{"state assignment", "/* @-F#X:\n *   (+)state[S]: ∪ func() int { x = 1; return x }\n */"},
-		{"state projection", "/* @-F#X:\n *   (+)state[S]: ∪ x.{model}\n */"},
+		{"state unqualified", "/* @-F#X:\n *   (+)state[S]: ∪ x\n */"},
+		{"state selector call", "/* @-F#X:\n *   (+)state[f().S]: ∪ x\n */"},
+		{"state invalid operand", "/* @-F#X:\n *   (+)state[set.S]: ∪ x +\n */"},
+		{"state model call", "/* @-F#X:\n *   (+)state[set.S]: ∪ @M()\n */"},
+		{"state call", "/* @-F#X:\n *   (+)state[set.S]: ∪ f(x)\n */"},
+		{"state conversion", "/* @-F#X:\n *   (+)state[set.S]: ∪ T(x)\n */"},
+		{"state nested call", "/* @-F#X:\n *   (+)state[set.S]: ∪ x[f()]\n */"},
+		{"state assignment", "/* @-F#X:\n *   (+)state[set.S]: ∪ func() int { x = 1; return x }\n */"},
+		{"state projection", "/* @-F#X:\n *   (+)state[set.S]: ∪ x.{model}\n */"},
 		{"model source call", "/* @-F#X: model{f() as New()} */"},
 		{"model selector constructor", "/* @-F#X: model{x as obj.New()} */"},
 		{"model noncall constructor", "/* @-F#X: model{x as New} */"},
@@ -137,12 +141,12 @@ func TestInvalidAnnotations(t *testing.T) {
 }
 
 func TestParsedDetails(t *testing.T) {
-	a, err := parseAnnotation("/* @-Set.Add#Step: call\n *   (?)pre-condition[G]: x != nil\n *   (+)state[N]: \\ x\n */")
+	a, err := parseAnnotation("/* @-Set.Add#Step: call\n *   (?)pre-condition[G]: x != nil\n *   (+)state[set.N]: \\ x\n */")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if a.Tag != "Set.Add#Step" || len(a.Invariants) != 1 || a.Invariants[0].Goal != "G" ||
-		len(a.States) != 1 || a.States[0].Operator != `\` || a.States[0].Operand != "x" {
+		len(a.States) != 1 || a.States[0].Collection != "set.N" || a.States[0].Operator != `\` || a.States[0].Operand != "x" {
 		t.Fatalf("incorrect parsed annotation: %+v", a)
 	}
 }

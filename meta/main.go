@@ -22,6 +22,7 @@ type packageInfo struct {
 	Export     string
 	GoFiles    []string
 	CgoFiles   []string
+	Standard   bool
 }
 
 type diagnostic struct {

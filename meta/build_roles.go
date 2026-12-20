@@ -282,7 +282,7 @@ func roleTransitionInsertionPoint(pkg *buildPackage, file *buildFile, target ast
 		}
 		end := pkg.fset.PositionFor(node.End(), false)
 		if end.Line > len(lines) || end.Column < 1 || end.Column-1 > len(lines[end.Line-1]) ||
-			strings.TrimSpace(lines[end.Line-1][end.Column-1:]) != "" {
+			!onlyBuildComments(lines[end.Line-1][end.Column-1:]) {
 			return 0, token.NoPos, fmt.Errorf("NYI: role target if statement does not end on its own line")
 		}
 		return end.Line + 1, node.End() + 1, nil
@@ -291,7 +291,7 @@ func roleTransitionInsertionPoint(pkg *buildPackage, file *buildFile, target ast
 		case *ast.AssignStmt, *ast.DeclStmt:
 			end := pkg.fset.PositionFor(node.End(), false)
 			if end.Line > len(lines) || end.Column < 1 || end.Column-1 > len(lines[end.Line-1]) ||
-				strings.TrimSpace(lines[end.Line-1][end.Column-1:]) != "" {
+				!onlyBuildComments(lines[end.Line-1][end.Column-1:]) {
 				return 0, token.NoPos, fmt.Errorf("NYI: role target statement does not end on its own line")
 			}
 			return end.Line + 1, node.End() + 1, nil

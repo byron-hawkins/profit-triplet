@@ -13,7 +13,6 @@ import (
 
 var (
 	invariantPattern = regexp.MustCompile(`^(\(!\)|\(\?\))(pre-condition|post-condition)(?:\[([\pL\pN]+)\])?: (.+)$`)
-	statePattern     = regexp.MustCompile(`^\(\+\)state\[([^\]]+)\]: (∪|∩|\\) (.+)$`)
 )
 
 func parseAnnotation(raw string) (annotation, error) {
@@ -386,16 +385,61 @@ func parseDetails(a *annotation, lines []string, summary bool) error {
 		}
 		if strings.HasPrefix(content, "(+)") && !summary {
 			phase = 2
-			m := statePattern.FindStringSubmatch(content)
-			if m == nil || !identifier(m[1]) || !validGoExpression(m[3]) {
+			parsed, ok := parseState(content)
+			if !ok {
 				return fmt.Errorf("invalid state annotation")
 			}
-			a.States = append(a.States, state{m[1], m[2], m[3]})
+			a.States = append(a.States, parsed)
 			continue
 		}
 		return fmt.Errorf("invalid annotation detail %q", content)
 	}
 	return nil
+}
+
+func parseState(text string) (state, bool) {
+	const prefix = "(+)state["
+	if !strings.HasPrefix(text, prefix) {
+		return state{}, false
+	}
+	body := strings.TrimPrefix(text, prefix)
+	fset := token.NewFileSet()
+	file := fset.AddFile("", -1, len(body))
+	var scan scanner.Scanner
+	scan.Init(file, []byte(body), nil, 0)
+	depth := 0
+	for {
+		pos, tok, _ := scan.Scan()
+		switch tok {
+		case token.EOF:
+			return state{}, false
+		case token.LBRACK:
+			depth++
+		case token.RBRACK:
+			if depth > 0 {
+				depth--
+				continue
+			}
+			offset := file.Offset(pos)
+			selector := body[:offset]
+			expr, err := parser.ParseExpr(selector)
+			if err != nil || !validGoExpression(selector) {
+				return state{}, false
+			}
+			if _, ok := expr.(*ast.SelectorExpr); !ok {
+				return state{}, false
+			}
+			tail := body[offset+1:]
+			for _, operator := range []string{"∪", "∩", `\`} {
+				prefix := ": " + operator + " "
+				if strings.HasPrefix(tail, prefix) {
+					operand := strings.TrimPrefix(tail, prefix)
+					return state{selector, operator, operand}, validGoExpression(operand)
+				}
+			}
+			return state{}, false
+		}
+	}
 }
 
 func parseInvariant(text string) (invariant, error) {

@@ -26,6 +26,7 @@ func main() {
 
   /* @-main#FreshSet:
    *   (?)post-condition: len(set.N) == 0 && set.ItemIndex == 0
+   *   (=)role: set is idle
    *   (=)role: &set becomes singular
    */
  	set := dag.NewPriceSpanSet() /* @= read */

@@ -48,9 +48,11 @@ type buildConstructor struct {
 
 type buildCollection struct {
 	name        string
+	kind        string
 	typeSrc     string
-	variable    string
 	elementType types.Type
+	owner       types.Type
+	structure   *ast.StructType
 	file        *buildFile
 	line        int
 }
@@ -133,12 +135,36 @@ func runBuild(args []string, stdout, stderr io.Writer) (resultErr error) {
 		Replace map[string]string
 	}{Replace: make(map[string]string)}
 	var generated []generatedFile
-	checked, unchecked, constructorProbes, roleProbes, stateProbes, unsupported := 0, 0, 0, 0, 0, 0
+	selectedPaths := make(map[string]bool)
+	var packages []*buildPackage
+	uses := make(map[buildCollectionUse]bool)
 	for _, info := range selected {
+		selectedPaths[info.ImportPath] = true
 		pkg, err := loadBuildPackage(info, exports)
 		if err != nil {
 			return err
 		}
+		packages = append(packages, pkg)
+		collectBuildCollectionUses(pkg, uses)
+	}
+	for _, info := range deps {
+		if info.Standard || selectedPaths[info.ImportPath] {
+			continue
+		}
+		files, err := dependencyCollectionFiles(info, uses)
+		if err != nil {
+			return err
+		}
+		for _, file := range files {
+			path := filepath.Join(tmp, fmt.Sprintf("dependency-%d.go", len(overlay.Replace)))
+			if err := os.WriteFile(path, file.source, 0600); err != nil {
+				return fmt.Errorf("meta build: writing dependency overlay: %w", err)
+			}
+			overlay.Replace[file.path] = path
+		}
+	}
+	checked, unchecked, constructorProbes, roleProbes, stateProbes, unsupported := 0, 0, 0, 0, 0, 0
+	for _, pkg := range packages {
 		for _, file := range pkg.files {
 			source, lineMap, inserted, count, skipped, constructors, roles, states, problems := expandBuildFile(pkg, file)
 			checked += count
