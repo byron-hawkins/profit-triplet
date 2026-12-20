@@ -23,6 +23,13 @@
 - Work estimates are for the assistant doing the requested work, not a human
   developer or another agent. Calibrate them against observed assistant work
   where available.
+- For a new feature, first identify bounded implementation task sets and
+  their dependencies. Start with the smallest set that is fully specified,
+  especially operations or abstractions already defined by the semantics.
+  Prefer implementing those directly over a general mechanism that requires
+  open-ended analysis or case matching; expand only when a concrete
+  requirement needs it. When beginning code-structure design for a feature,
+  revisit and apply this principle explicitly.
 - Treat data models as trusted contracts; do not check their behavior against
   the modeled implementation. Follow the global constraints in
   [symbolic-semantics.md](./symbolic-semantics.md).
