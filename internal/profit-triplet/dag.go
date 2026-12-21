@@ -31,6 +31,8 @@ type Node struct {
 	out []Item  /* @= read, write */
 }
 
+func (self *Node) id() int { return self.index }  /* interface Indexed */
+
 func (self *Node) String() string {
 	edges := func (v []Item) string {
 		if len(v) == 0 {
@@ -123,6 +125,7 @@ func compare_items[I Item] (a, b I) int { if a.Span().Price == b.Span().Price { 
 /* @-NewPriceSpanSet() */
 func NewPriceSpanSet() (*PriceSpanSet) {
   /* @-NewPriceSpanSet#Construct:
+   *   (?)post-condition: fresh.ItemIndex == 0 && len(fresh.N) == 0
    *   (=)role: fresh becomes idle
    */
   fresh := &PriceSpanSet { roots: make([]Item, 0), tree: interval.NewSearchTree[*Span,int](compare) }
@@ -153,6 +156,7 @@ func (set *PriceSpanSet) newNode(margin int) (*Node) {
 	}
   set.ItemIndex++
   /* @-newNode#return:
+   *   (?)pre-condition: IsCompleteSequence(set.ItemIndex, set.N.sequence(NodeIdComparator))
    *   (=)role: set becomes input
    */
   return node

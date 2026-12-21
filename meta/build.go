@@ -52,9 +52,18 @@ type buildCollection struct {
 	typeSrc     string
 	elementType types.Type
 	owner       types.Type
+	ownerPkg    string
+	ownerName   string
 	structure   *ast.StructType
 	file        *buildFile
 	line        int
+}
+
+type buildCollectionOperationHelper struct {
+	kind, operation, name, declaration string
+	imports                            []string
+	elementType                        types.Type
+	file                               *buildFile
 }
 
 type buildPackage struct {
@@ -69,6 +78,8 @@ type buildPackage struct {
 	roleProblems       map[*buildFile][]buildProblem
 	collections        []buildCollection
 	collectionProblems map[*buildFile][]buildProblem
+	collectionUses     map[buildCollectionUse]bool
+	collectionHelpers  []buildCollectionOperationHelper
 }
 
 type generatedFile struct {
@@ -146,6 +157,10 @@ func runBuild(args []string, stdout, stderr io.Writer) (resultErr error) {
 		}
 		packages = append(packages, pkg)
 		collectBuildCollectionUses(pkg, uses)
+		pkg.collectionUses = uses
+		if err := checkBuildCollectionLiterals(pkg, uses); err != nil {
+			return err
+		}
 	}
 	for _, info := range deps {
 		if info.Standard || selectedPaths[info.ImportPath] {

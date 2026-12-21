@@ -76,6 +76,27 @@ complications arise.
   check Go names, scopes, and operand types only:
   they do not execute updates, track per-instance collection contents, or
   implement set/list union, intersection, or difference semantics.
+- Lower the explicitly specified synthetic read operations with standalone
+  package functions, grouped by operation, collection kind, and resolved
+  element type. Define one helper set for each distinct group, not for each
+  collection field: abstract collections with the same kind and element type
+  have the same Go representation and can share helpers. For example, the
+  `N`, `S`, and `T` set fields on `PriceSpanSet` all have type
+  `map[*Node]struct{}` and can use one set of helpers. Keep list helpers
+  separate because their representation is `[]E`.
+  - Implement `containsEquivalent` and `sequence` from their semantic
+    templates. `len` and ordinary read-only Go operations on a list use the
+    native Go operations on the synthetic representation; they need no
+    synthetic helper.
+  - Rewrite each encountered synthetic method-style invocation to a call to
+    the matching helper, passing the collection expression as its first
+    argument. Let the compiler check the helper body, comparator, receiver,
+    and arguments. These are compiler probes only; the helpers and calls are
+    never executed.
+  - Declare helpers where their element type and imports resolve, and add
+    collision-free names and any imports required by the specified
+    `maps`/`slices` templates. Do not build general operation discovery or
+    value-flow analysis for this lowering.
 - A `meta build` invocation may succeed only for the compiler checks it
   actually performs. Report annotation categories outside those checks as
   **not checked**, with counts; do not imply that the whole specification
@@ -85,10 +106,9 @@ complications arise.
   return nonzero. Use `NYI (OFAM)` specifically for OFAM limitations.
   Report real syntax, name, or type errors distinctly.
 - Actual loop-head exit evaluation, role propagation/flow analysis, access
-  analysis, abstract collection updates and set/list operation semantics,
-  modeled-call lowering, and general value-flow tracking are outside this
-  phase. Do not silently drop them or call their absence a semantic
-  restriction.
+  analysis, abstract collection updates, modeled-call lowering, and general
+  value-flow tracking are outside this phase. Do not silently drop them or
+  call their absence a semantic restriction.
 
 ### Implementation
 
@@ -126,9 +146,14 @@ complications arise.
    probes compare the lookup to the role constant; `becomes` probes assign
    the constant into the map. Map each check to its original annotation line.
    Generate synthetic fields for abstract collections and insert map-index
-   or `append` probes for state operands in dead blocks. These statements
-   only make the compiler check operand typing; do not model or execute
-   collection updates.
+   or `append` probes for state operands in dead blocks. Lower encountered
+   `containsEquivalent` and `sequence` calls to standalone helpers grouped
+   by operation, kind, and resolved element type; rewrite the call receiver
+   as the helper's first argument. Build each helper from its semantic
+   template, with collision-free package-level names and the required imports.
+   Keep native `len` and ordinary read-only list operations native. These
+   probes only make the compiler check types; do not model or execute
+   collection updates or helper calls.
 4. Invoke `go build -overlay` once per selected package with temporary
    replacement files and the applicable build flags. Direct each build to a
    distinct temporary **file**, not an output directory: this works for a
@@ -204,10 +229,11 @@ it.
   are compile-checked only at concrete uses as described in Phase 1; do not
   add speculative compatibility checks. Trust the declared models and
   report a missing binding only when a checked use needs it.
-- **Abstract collections and state:** compile-only synthetic fields and state
-  probes are in Phase 1. Later work can add per-instance association, set/list
-  operation semantics, vector models, and contextual restrictions. A compile
-  check does not prove collection membership.
+- **Abstract collections and state:** compile-only synthetic fields, state
+  probes, and lowering of the explicitly specified read operations are in
+  Phase 1. Later work can add per-instance association, set/list state-update
+  semantics, vector models, and contextual restrictions. A compile check
+  does not prove collection membership.
 - **Role and access semantics:** the compile-only role declaration and
   transition probes above do not track state. Any later semantic work should
   add role propagation through calls, assignments, and control-flow joins,

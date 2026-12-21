@@ -116,6 +116,43 @@ For each concrete annotated function or statement, the analysis should:
    annotation and concrete Go operation. Do not claim that unchecked
    annotations or out-of-scope callees were verified.
 
+## Relationship to solver-backed induction proofs
+
+The following is a hypothetical future integration, not a claim that the
+current `meta` command has an SMT backend. Suppose `meta verify` both
+discharges proof obligations with an SMT solver (or proof assistant) and
+performs accurate, whole-scope role-based access checking. The role analysis
+could export source-linked write-site facts as frame conditions for the
+proof.
+
+For example, the induction around
+[`IsCompleteSequence`](../../internal/profit-triplet/dag-model.go) relies on
+the relationship between `set.N` and `set.ItemIndex` at
+[`newNode`'s return point](../../internal/profit-triplet/dag.go). The role
+checks on `Node.index` and `PriceSpanSet.ItemIndex` can help establish that
+the analyzed program has no unaccounted writes to those fields: `Node.index`
+is read-only after initialization, while `ItemIndex` writes require the
+`expanding` role. If the role checker exports its complete write-site
+inventory and role state, the proof front end can reuse that evidence instead
+of independently repeating the corresponding mutation and frame analysis.
+
+This reduces the mutation/frame portion of the front-end work, but does not
+discharge the induction. The proof still needs the base case, the value and
+ordering of the constructed node, the exact `N` membership update, the
+single increment and its ordering relative to that update, freshness, and
+preservation on every relevant path. In particular, role constraints on Go
+fields do not by themselves establish the effects of abstract-collection
+updates such as `set.N`; those effects must also be tracked and exported if
+the proof is to rely on them.
+
+The benefit is therefore meaningful but bounded: it can avoid duplicating
+write-effect and frame reasoning for role-protected state, and shared
+type/control-flow/effect representations can reduce front-end plumbing. It
+does not remove the need for a sound Go-to-proof-IR translation or the core
+inductive argument. This design assigns no numerical effort reduction; that
+would depend on how much verified role-analysis evidence the proof pipeline
+can reuse.
+
 ## Initial implementation decomposition
 
 The following work items are intentionally separable for later expansion and

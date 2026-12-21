@@ -53,7 +53,7 @@ func expandBuildFile(pkg *buildPackage, file *buildFile) ([]byte, []int, []bool,
 			}
 		}
 	}
-	source := injectBuildCollectionFields(pkg.fset, file, stripBuildComments(pkg.fset, file), pkg.collections)
+	source := injectBuildCollectionFields(pkg.fset, file, stripBuildComments(pkg.fset, file), pkg.collections, pkg.collectionUses)
 	lines := strings.SplitAfter(string(source), "\n")
 	constructorInsertions, constructorCount, constructorProblems := buildConstructorProbes(pkg, file, lines)
 	for _, insertion := range constructorInsertions {
@@ -62,6 +62,8 @@ func expandBuildFile(pkg *buildPackage, file *buildFile) ([]byte, []int, []bool,
 	problems = append(problems, constructorProblems...)
 	problems = append(problems, pkg.roleProblems[file]...)
 	problems = append(problems, pkg.collectionProblems[file]...)
+	var collectionHelperImports, collectionHelperDecls []string
+	collectionHelperLine := 0
 	for _, roles := range pkg.roleSets {
 		if roles.file != file {
 			continue
@@ -112,10 +114,24 @@ func expandBuildFile(pkg *buildPackage, file *buildFile) ([]byte, []int, []bool,
 				problems = append(problems, buildProblem{line, "NYI: " + reason})
 				continue
 			}
-			expr, helpers, err := buildExpression(pkg, condition.Expression, pos, nextName)
+			expr, helpers, operationHelpers, err := buildExpression(pkg, file, condition.Expression, pos, nextName)
 			if err != nil {
 				problems = append(problems, buildProblem{line, err.Error()})
 				continue
+			}
+			for _, helper := range operationHelpers {
+				if helper.file != file {
+					problems = append(problems, buildProblem{line, "NYI: collection operation helper is declared in another source file"})
+					continue
+				}
+				insertLine, err := packageDeclarationInsertionPoint(pkg, file, lines)
+				if err != nil {
+					problems = append(problems, buildProblem{line, err.Error()})
+					continue
+				}
+				collectionHelperLine = insertLine
+				collectionHelperImports = append(collectionHelperImports, helper.imports...)
+				collectionHelperDecls = append(collectionHelperDecls, helper.declaration)
 			}
 			text := "if false {\n"
 			for _, helper := range helpers {
@@ -149,6 +165,17 @@ func expandBuildFile(pkg *buildPackage, file *buildFile) ([]byte, []int, []bool,
 			edits[insertLine] = append(edits[insertLine], buildInsertion{line, text})
 			stateProbes++
 		}
+	}
+	if collectionHelperLine != 0 {
+		if len(collectionHelperImports) != 0 {
+			imports := "import (\n"
+			for _, item := range collectionHelperImports {
+				imports += item + "\n"
+			}
+			imports += ")\n"
+			edits[collectionHelperLine] = append([]buildInsertion{{text: imports}}, edits[collectionHelperLine]...)
+		}
+		edits[collectionHelperLine] = append(edits[collectionHelperLine], buildInsertion{text: strings.Join(collectionHelperDecls, "\n") + "\n"})
 	}
 	var out strings.Builder
 	var mapping []int
@@ -472,18 +499,18 @@ type projectionReplacement struct {
 	model      string
 }
 
-func buildExpression(pkg *buildPackage, expression string, pos token.Pos, nextName func() string) (string, []string, error) {
+func buildExpression(pkg *buildPackage, sourceFile *buildFile, expression string, pos token.Pos, nextName func() string) (string, []string, []buildCollectionOperationHelper, error) {
 	rewritten := []byte(expression)
 	markers := make(map[int]bool)
 	var scan scanner.Scanner
-	file := token.NewFileSet().AddFile("", -1, len(expression))
-	scan.Init(file, []byte(expression), nil, 0)
+	tokenFile := token.NewFileSet().AddFile("", -1, len(expression))
+	scan.Init(tokenFile, []byte(expression), nil, 0)
 	for {
 		p, tok, _ := scan.Scan()
 		if tok == token.EOF {
 			break
 		}
-		offset := file.Offset(p)
+		offset := tokenFile.Offset(p)
 		if tok == token.PERIOD && strings.HasPrefix(expression[offset:], ".{model}") {
 			copy(rewritten[offset:offset+8], ".__meta_")
 			markers[offset] = true
@@ -491,7 +518,7 @@ func buildExpression(pkg *buildPackage, expression string, pos token.Pos, nextNa
 	}
 	parsed, err := parser.ParseExpr(string(rewritten))
 	if err != nil {
-		return "", nil, fmt.Errorf("NYI: condition is not a Go expression: %v", err)
+		return "", nil, nil, fmt.Errorf("NYI: condition is not a Go expression: %v", err)
 	}
 	var replacements []projectionReplacement
 	var problem error
@@ -524,10 +551,10 @@ func buildExpression(pkg *buildPackage, expression string, pos token.Pos, nextNa
 		return false
 	})
 	if problem != nil {
-		return "", nil, problem
+		return "", nil, nil, problem
 	}
 	if len(replacements) != len(markers) {
-		return "", nil, fmt.Errorf("NYI: nested or unsupported model projection")
+		return "", nil, nil, fmt.Errorf("NYI: nested or unsupported model projection")
 	}
 	sort.Slice(replacements, func(i, j int) bool { return replacements[i].start < replacements[j].start })
 	var out strings.Builder
@@ -540,7 +567,11 @@ func buildExpression(pkg *buildPackage, expression string, pos token.Pos, nextNa
 		last = replacement.end
 	}
 	out.Write(rewritten[last:])
-	return out.String(), helpers, nil
+	lowered, operationHelpers, err := lowerBuildCollectionOperations(pkg, sourceFile, out.String(), pos)
+	if err != nil {
+		return "", nil, nil, err
+	}
+	return lowered, helpers, operationHelpers, nil
 }
 
 func simpleProjectionReceiver(expr ast.Expr) bool {

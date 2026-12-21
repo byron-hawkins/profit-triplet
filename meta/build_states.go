@@ -51,6 +51,8 @@ func collectBuildCollections(pkg *buildPackage) ([]buildCollection, map[*buildFi
 					typeSrc:     declaration.Type,
 					elementType: elementType,
 					owner:       owner,
+					ownerPkg:    pkg.info.ImportPath,
+					ownerName:   spec.Name.Name,
 					structure:   structure,
 					file:        file,
 					line:        line,

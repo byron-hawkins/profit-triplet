@@ -14,6 +14,10 @@ func NodeIdComparator(a, b *Node) int {
   return a.index - b.index
 }
 
+type Indexed interface {
+  id() int
+}
+
 /* @== roles: &PriceSpanSet {singular} */
 
 type SpanSetComparator = func(int, int) int
@@ -96,6 +100,14 @@ func (ss *SpanSet) Delete(a, b int) {
       }
     }
   })
+}
+
+func IsCompleteSequence[E Indexed](length int, list []E) bool {
+  for i, e := range list {
+    if i != e.id() { return false }
+    length--
+  }
+  return length == 0
 }
 
 /* @^goal: TUS */

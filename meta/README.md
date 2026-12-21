@@ -45,10 +45,14 @@ Abstract collections generate temporary synthetic fields: sets use
 `map[T]struct{}` and lists use `[]T`. State operands generate unreachable
 probes for the qualified collection selector and operand. These probes check
 Go scope and operand types, not collection contents or set/list operation
-semantics. Annotation headers and bindings are not counted as separate items.
+semantics. The specified `containsEquivalent` and `sequence` read operations
+are lowered to standalone, typed helpers. Helpers are compiled but never
+executed. Fields are injected only when referenced. Annotation headers and
+bindings are not counted as separate items.
 Referenced dependency collection fields are added to the overlay as needed;
-dependency annotations are not checked unless explicitly selected. Synthetic
-fields may make unkeyed struct literals fail compilation. Cross-package and
+dependency annotations are not checked unless explicitly selected. A detected
+unkeyed struct literal for a used collection type is reported as `NYI`.
+Cross-package and
 generic collection state targets are currently `NYI`. Supported build flags are `-tags`, `-mod`,
 `-modfile`, `-p`, `-gcflags`, `-asmflags`, `-ldflags`, `-buildvcs`,
 `-race`, `-trimpath`, `-a`, and `-v`; other flags and cgo are `NYI`.

@@ -588,6 +588,113 @@ func Check(set *dep.Set) {
 	}
 }
 
+func TestBuildDoesNotInjectUnusedCollectionFields(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{
+		"go.mod": "module example.test/unusedcollection\n\ngo 1.25.0\n",
+		"sample.go": `package sample
+/* @={N int} */
+type Set struct { value int }
+var _ = Set{1}
+`,
+	}
+	for name, content := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(old) })
+	var stdout, stderr bytes.Buffer
+	if err := run([]string{"build", "."}, &stdout, &stderr); err != nil {
+		t.Fatalf("build with unused collection: %v\nstdout: %s\nstderr: %s", err, stdout.String(), stderr.String())
+	}
+}
+
+func TestBuildReportsUnkeyedLiteralWithUsedCollection(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{
+		"go.mod": "module example.test/unkeyedcollection\n\ngo 1.25.0\n",
+		"sample.go": `package sample
+/* @={N int} */
+type Set struct { value int }
+var _ = Set{1}
+/* @-Check():
+ *   (?)pre-condition: len(set.N) == 0
+ */
+func Check(set *Set) {
+}
+`,
+	}
+	for name, content := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(old) })
+	var stdout, stderr bytes.Buffer
+	if err := run([]string{"build", "."}, &stdout, &stderr); err == nil ||
+		!strings.Contains(err.Error(), "NYI: synthetic collection field") {
+		t.Fatalf("expected explicit NYI for affected unkeyed literal, got %v\nstderr: %s", err, stderr.String())
+	}
+}
+
+func TestBuildLowersAbstractCollectionOperations(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{
+		"go.mod": "module example.test/collectionops\n\ngo 1.25.0\n",
+		"sample.go": `package sample
+type Node struct{}
+/* @={N *Node}
+ * @=[L *Node]
+ */
+type Set struct{}
+func compare(a, b *Node) int { if a == b { return 0 }; return 1 }
+/* @-Set.Check():
+ *   (?)pre-condition: set.N.containsEquivalent(node, compare)
+ *   (?)pre-condition: len(set.N.sequence(compare)) >= 0
+ *   (?)pre-condition: set.L.containsEquivalent(node, compare)
+ *   (?)pre-condition: len(set.L.sequence(compare)) >= 0
+ */
+func (set *Set) Check(node *Node) {
+}
+`,
+	}
+	for name, content := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	old, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(old) })
+	var stdout, stderr bytes.Buffer
+	if err := run([]string{"build", "."}, &stdout, &stderr); err != nil {
+		t.Fatalf("build abstract collection operations: %v\nstdout: %s\nstderr: %s", err, stdout.String(), stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "• Conditions: 4") {
+		t.Fatalf("unexpected output: %s", stdout.String())
+	}
+}
+
 func TestBuildReportsOriginalConditionLocation(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example.test/invalid\n\ngo 1.25.0\n"), 0600); err != nil {
