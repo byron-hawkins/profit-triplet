@@ -319,3 +319,15 @@ vector order and multiplicity are preserved when forming its operand sequence.
 
 Identical to <go-expression>, additionally requiring, as its final dot-delimited term, the name of an abstract
 collection associated with the resolved type of the complete preceding expression stem.
+
+### <induction-role>
+
+**Semantics**
+
+One-letter codes associating the contained <induction-point> with a role in its goal:
+- **B**: base condition of the induction
+- **H**: hypothesis condition, establishing that induction has held up to the annotated line
+- **C**: conclusion condition to indicate that the induction step is complete at the annotated line, such
+         that the main proof obligation of <induction-goal-tag> can be decided with no additional factors
+For a particular goal, more than one instance of each role is allowed, provided that each appears on a
+control flow path distinct from any other instance of that role.

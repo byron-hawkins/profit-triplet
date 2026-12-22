@@ -153,6 +153,66 @@ inductive argument. This design assigns no numerical effort reduction; that
 would depend on how much verified role-analysis evidence the proof pipeline
 can reuse.
 
+### CFG-derived event ordering and a proof pivot
+
+Implement event ordering early as a small, source-mapped CFG capability for
+the proof's selected events, rather than postponing it until after general
+expression lowering or solver integration. It is the seam that lets the
+induction be split into independently checkable transitions instead of
+making event effects and proof obligations accidentally interdependent.
+
+For `newNode`, use the program point immediately before `set.ItemIndex++` as
+the pivot. It is after the `node` composite-literal statement and its attached
+`(+)state[set.N]: ∪ node` update, but before the counter changes. The
+annotation on the increment can name the intermediate obligation, for
+example:
+
+```go
+/* @-newNode#CompleteBeforeIncrement:
+ *   (?)pre-condition: IsCompleteSequence(set.ItemIndex + 1, set.N.sequence(NodeIdComparator))
+ */
+set.ItemIndex++
+```
+
+Let `i` and `N₀` be the counter and collection at `newNode` entry. The first
+proof segment uses the entry induction hypothesis to establish at the pivot
+that the new node has index `i`, `set.N` is exactly `N₀` plus that node, and
+the sequence is complete through `i`. The second segment establishes that
+the increment changes the counter to `i + 1` without changing the node or
+`set.N`, which discharges the existing return condition
+`IsCompleteSequence(set.ItemIndex, set.N.sequence(NodeIdComparator))`.
+The pivot condition is an obligation to prove from the preceding segment,
+not an assumed fact.
+
+The CFG event trace for the normal-return path should therefore distinguish
+the construction/state-update transition, the pivot, the increment, and the
+return. Treat construction and the attached state update as one transition
+unless the semantics explicitly define a meaningful order between them. The
+overflow panic edge occurs before the pivot and is not a normal induction
+step; its treatment remains explicit in the proof's exit scope.
+
+Prioritize this capability as a first implementation milestone:
+
+1. Give each selected event a source-mapped AST anchor and program-point
+   phase; resolve the existing construct/state and return annotations, plus
+   the pivot obligation.
+2. Derive their ordering and path coverage from the CFG, including the
+   pre-pivot panic edge. Do not infer execution order from annotation order
+   or source line numbers alone.
+3. Check that the pivot separates two proof obligations and add focused
+   tests that fail if the increment is moved before the state update, an
+   event is skipped, or an unsupported path prevents establishing the
+   ordering.
+4. Only then generalize event selection and feed the resulting transitions
+   to broader AC-operation and solver support.
+
+The pivot is a CFG program point, not a global event number: branches can
+skip events and loops can execute the same static event repeatedly. For
+future loop proofs, represent `break`, `continue`, `return`, and panic as
+distinct CFG edges and reason about per-path event occurrences. Numeric event
+labels may identify proof landmarks, but CFG-derived order and path coverage
+remain authoritative.
+
 ## Initial implementation decomposition
 
 The following work items are intentionally separable for later expansion and

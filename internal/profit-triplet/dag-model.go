@@ -102,6 +102,12 @@ func (ss *SpanSet) Delete(a, b int) {
   })
 }
 
+/* @^goal: ICS
+ *   (-)base: B => H
+ *   (!)hypothesis: H <= C
+ *   (+)transitions: {T[2]}
+ *   (?)conclusion: H => T => C
+ */
 func IsCompleteSequence[E Indexed](length int, list []E) bool {
   for i, e := range list {
     if i != e.id() { return false }

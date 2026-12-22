@@ -125,7 +125,7 @@ func compare_items[I Item] (a, b I) int { if a.Span().Price == b.Span().Price { 
 /* @-NewPriceSpanSet() */
 func NewPriceSpanSet() (*PriceSpanSet) {
   /* @-NewPriceSpanSet#Construct:
-   *   (?)post-condition: fresh.ItemIndex == 0 && len(fresh.N) == 0
+   *   (?)post-condition[ICS ? B]: fresh.ItemIndex == 0 && len(fresh.N) == 0
    *   (=)role: fresh becomes idle
    */
   fresh := &PriceSpanSet { roots: make([]Item, 0), tree: interval.NewSearchTree[*Span,int](compare) }
@@ -145,7 +145,7 @@ func (set *PriceSpanSet) newNode(margin int) (*Node) {
    *   (?)post-condition: node.Margin == margin && node.Best == [3]int{ margin, 0, 0 } && len(node.in) == 0 && len(node.out) == 0
    *   (=)role: set becomes expanding
    *   (=)role: node becomes active
-   *   (+)state[set.N]: ∪ node
+   *   (+)state[set.N]: ∪ node as [ICS: T.0]
    */
   node := &Node {
 		set.ItemIndex,
@@ -154,9 +154,11 @@ func (set *PriceSpanSet) newNode(margin int) (*Node) {
 		make([]Item, 0),
 		make([]Item, 0),
 	}
+  /* @-newNode#IncrementIndex:
+   *   (+)transition[ICS: T.1]
+   */
   set.ItemIndex++
   /* @-newNode#return:
-   *   (?)pre-condition: IsCompleteSequence(set.ItemIndex, set.N.sequence(NodeIdComparator))
    *   (=)role: set becomes input
    */
   return node
@@ -316,6 +318,7 @@ func (set *PriceSpanSet) GraphWalk(input []util.Input) {
 }
 
 /* @-PriceSpanSet.graphStep():
+ *   (!)pre-condition[ICS: H]: IsCompleteSequence(set.ItemIndex, set.N.sequence(NodeIdComparator))
  *   (?)pre-condition: DirectedMonotonicGraph(set.roots)
  *   (=)role: set is input
  */
@@ -354,6 +357,7 @@ func (set *PriceSpanSet) graphStep(input *util.Input) {
   // - only if it simplifies roles and other analysis
 
   /* @-PriceSpanSet.graphStep#CheckMatches:
+   *   (?)pre-condition[ICS: C]: IsCompleteSequence(set.ItemIndex, set.N.sequence(NodeIdComparator))
    *   (?)pre-condition: MinimalPriceCompatibleIntersection(set.tree.{model}, matches, item)
    *   (=)role: set is input
    *   (=)role: item as *Twin is twinned

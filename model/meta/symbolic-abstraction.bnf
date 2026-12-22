@@ -1,12 +1,11 @@
-(* Semantic naming and annotation rules supplement this grammar; see
-   symbolic-abstraction-rules.md. Fresh-name uniqueness is a semantic
-   constraint and is not expressed by these BNF productions. *)
-(* Name-nonterminal convention:
-   For any stem N, <N-name> denotes an author-chosen identifier, not a
-   literal production. Its lexical form and namespace follow N's role;
-   unless otherwise specified, it is a Go identifier.
-   Freshness and reference-resolution rules are semantic constraints.
-*)
+(* Semantic naming and annotation rules supplement this grammar; see symbolic-abstraction-rules.md.
+ * Fresh-name uniqueness is a semantic constraint and is not expressed by these BNF productions.
+ *)
+(* Convention for nonterminals that function as labels: For any stem N, <N-name> or <N-tag> denotes
+ * an author-chosen identifier, not a literal production. Its lexical form and namespace follow N's
+ * role; unless otherwise specified, it is a Go identifier. Freshness and reference-resolution rules
+ * are semantic constraints.
+ *)
 
 <annotation> ::= <element-annotation> |
                  <summary-annotation> |
@@ -15,7 +14,7 @@
                  <access-annotation> |
                  <role-declaration-annotation>
 
-<element-annotation> ::= "/* @-" <element-tag> <element-list> <maybe-space> <comment-close> <source-newline> <source-line>
+<element-annotation> ::= "/* @-" <element-tag> <element-list> <comment-close> <source-newline> <source-line>
 <element-tag> ::= <type-prefix> <scope-qualified-function> <element-locator>
 <type-prefix> ::= <go-type> "." | ""
 <element-locator> ::= "#" <element-id> | "()"
@@ -26,7 +25,7 @@
 <element-label> ::= "predicate" | "panic" | "loophead" | "call"
 <source-line> ::= (a single line of source code in the golang program)
 
-<summary-annotation> ::= "/* @+" <data-model-name> <relates> <summary-elements> <maybe-space> <comment-close>
+<summary-annotation> ::= "/* @+" <data-model-name> <relates> <summary-elements> <comment-close>
 <summary-elements> ::= <summary-label> <maybe-summary-binding-list> <maybe-summary-invariant-list>
 <maybe-summary-binding-list> ::= <summary-binding-list> | ""
 <summary-binding-list> ::= <summary-binding> | <summary-binding> <summary-binding-list>
@@ -34,7 +33,31 @@
 <summary-binding-source> ::= <go-type> | "initializer" | <method-name> | <scope-qualified-function> | ""
 <summary-label> ::= "data-model" | "constructor" | "modification" | "accessor"
 
-<goal-annotation> ::= "/* @^goal: " <induction-goal-tag> <maybe-equivalence-set> " */"
+<goal-annotation> ::= "/* @^goal: " <induction-goal-tag> <maybe-equivalence-set> <maybe-induction-scheme> <comment-close>
+<maybe-equivalence-set> ::= <equivalence-set> | ""
+<equivalence-set> ::= " <=> {" <induction-goal-list> "}"
+<induction-goal-list> ::= <induction-goal-tag> | <induction-goal-tag> "," <maybe-space> <induction-goal-list>
+<maybe-induction-scheme> ::= <induction-scheme> | ""
+<induction-scheme> ::= <induction-rule> | <induction-rule> <induction-scheme>
+<induction-rule> ::= <newline> "  " <induction-component>
+<induction-component> ::= <induction-base> | <induction-transition-group> | <induction-step> | <induction-frame>
+<induction-base> ::= <mode-initial> "base: " <induction-base-tag> <induction-substantiation> <induction-hypothesis-tag>
+<induction-transition-group> ::= <mode-progress> "transition: " <induction-transition-tag> "[" <induction-transition-arity> "]"
+<induction-step> ::= <mode-establish> "step " <induction-step-name> ": " <induction-hypothesis> <induction-substantiation>
+                                                                         <induction-transition> <induction-substantiation>
+                                                                         <induction-conclusion>
+<induction-frame>::= <mode-preserve> "frame: " <induction-hypothesis-tag> <induction-preservation> <induction-conclusion-tag>
+<induction-hypothesis> ::= <induction-hypothesis-tag> | "all(" <induction-hypothesis-list> ")"
+<induction-hypothesis-list> ::= <induction-hypothesis-tag> | <induction-hypothesis-tag> ", " <induction-hypothesis-list>
+<induction-conclusion> ::= <induction-conclusion-tag> | "all(" <induction-conclusion-list> ")"
+<induction-conclusion-list> ::= <induction-conclusion-tag> | <induction-conclusion-tag> ", " <induction-conclusion-list>
+<induction-transition> ::= <induction-transition-tag> "." <index-literal> |
+                           <induction-transition-aggregation> "(" <induction-transition-list> ")"
+<induction-transition-aggregation> ::= "sequence" | "cases"
+<induction-transition-list> ::= <induction-transition> | <induction-transition> ", " <induction-transition-list>
+<induction-substantiation> ::= " => "
+<induction-preservation> ::= " <= "
+<induction-transition-arity> ::= <positive-integer>
 
 <abstract-collection-annotation> ::= "/* " <abstract-collection-list> <collection-close>
 <abstract-collection-list> ::= <abstract-collection> | <abstract-collection> <newline> <abstract-collection-list>
@@ -58,9 +81,14 @@
 <maybe-summary-invariant-list> ::= <summary-invariant-list> | ""
 <summary-invariant-list> ::= <summary-invariant> | <summary-invariant> <summary-invariant-list>
 <summary-invariant> ::= <newline> "  " <invariant>
-<invariant> ::= <invariant-mode> <invariant-role> <maybe-induction-goal> ": " <go> | <role-transition>
-<invariant-mode> ::= "(!)" | "(?)"
+<invariant> ::= <invariant-mode> <invariant-role> <maybe-induction-point> ": " <go> | <role-transition>
+<invariant-mode> ::= <mode-preserve> | <mode-establish>
 <invariant-role> ::= "pre-condition" | "post-condition"
+<maybe-induction-point> ::= <induction-point> | ""
+<induction-point> ::= "[" <induction-goal-tag> ": " <induction-component-mode> <induction-component-tag> <maybe-index> "]"
+<induction-component-mode> ::= <mode-initial> | <mode-progress> | <mode-preserve> | <mode-establish>
+<maybe-index> ::= "." <index-literal> | ""
+
 <role-transition> ::= "(=)role: " <maybe-reference-operator> <go-variable> <maybe-role-condition> " " <role-verb> " " <role-name>
 <maybe-role-condition> ::= <role-instanceof> | ""
 <role-instanceof> ::= " as " <go-type>
@@ -69,14 +97,13 @@
 
 <maybe-state-list> ::= <state-list> | ""
 <state-list> ::= <state> | <state> <state-list>
-<state> ::= <newline> "  (+)state[" <abstract-collection-selector> "]: " <state-operator> <go-expression>
+<state> ::= <newline> "  " <mode-progress> "state[" <abstract-collection-selector> "]: " <state-operator> <go-expression>
 <state-operator> ::= "∪" | "∩" | "\\"
 
-<maybe-induction-goal> ::= <induction-goal> | ""
-<induction-goal> ::= "[" <induction-goal-tag> "]"
-<maybe-equivalence-set> ::= <equivalence-set> | ""
-<equivalence-set> ::= " <=> {" <induction-goal-list> "}"
-<induction-goal-list> ::= <induction-goal-tag> | <induction-goal-tag> "," <maybe-space> <induction-goal-list>
+<mode-initial> ::= "(-)"
+<mode-progress> ::= "(+)"
+<mode-preserve> ::= "(!)"
+<mode-establish> ::= "(?)"
 
 <alias> ::= <newline> "  " <inline-alias>
 <inline-alias> ::= "alias " <go>
@@ -86,7 +113,7 @@
 <source-newline> ::= "\n" | "\r\n"
 <spaces> ::= "" | " " <spaces>
 <maybe-space> ::= " " | ""
-<comment-close> ::= "*/" | <source-newline> <spaces> "*/"
+<comment-close> ::= <maybe-space> "*/" | <source-newline> <spaces> "*/"
 
 (* import from symbolic-kinds.md *)
 <go>
@@ -98,7 +125,8 @@
 <scope-qualified-function>
 <summary-invocation>
 <element-id>
-<induction-goal-tag>
+<positive-integer>
+<index-literal>
 
 (* defined in symbolic-semantics.md *)
 <element-annotation>
@@ -116,6 +144,7 @@
 <role-transition>
 <summary-annotation>
 <summary-binding>
+<induction-role>
 
 (* TODO:
    - may at some point prefer proper BNF for <go-expression>:

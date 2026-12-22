@@ -114,9 +114,14 @@ simple invocation of a package level function F, where:
 
 an arbitrarily chosen name, referring to the <source-line> of the enclosing <element-annotation>
 
-### <induction-goal-tag> Induction goal
+### <positive-integer> a natural number
 
 **Grammar Locator:**
 
-alpha-numeric identifier
+A positive integer, spelled with no sign and no leading zeros
 
+### <index-literal> an index into a sequence
+
+**Grammar Locator:**
+
+A non-negative integer, spelled with no sign and no leading zeros

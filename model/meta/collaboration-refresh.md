@@ -33,6 +33,14 @@
 - Treat data models as trusted contracts; do not check their behavior against
   the modeled implementation. Follow the global constraints in
   [symbolic-semantics.md](./symbolic-semantics.md).
+- When the user asks to check the annotation “trio,” it means exactly
+  [symbolic-abstraction.bnf](./symbolic-abstraction.bnf),
+  [symbolic-semantics.md](./symbolic-semantics.md), and
+  [symbolic-kinds.md](./symbolic-kinds.md). Keep that review limited to those
+  three files; checking
+  [induction-proof-strategy.md](./induction-proof-strategy.md) or
+  [symbolic-abstraction-rules.md](./symbolic-abstraction-rules.md) is out of
+  scope unless the user separately requests it.
 - Do not reject a model for a potential problem before analysis encounters a
   blocking case. Implementation limitations such as path stability and
   untracked values are `NYI (OFAM)`, not semantic restrictions.
