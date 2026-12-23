@@ -58,6 +58,10 @@
 <induction-substantiation> ::= " => "
 <induction-preservation> ::= " <= "
 <induction-transition-arity> ::= <positive-integer>
+<induction-atom-tag> ::= <mode-initial> <induction-base-tag> |
+                         <mode-preserve> <induction-hypothesis-tag> |
+                         <mode-progress> <induction-transition-tag> |
+                         <mode-establish> <induction-conclusion-tag>
 
 <abstract-collection-annotation> ::= "/* " <abstract-collection-list> <collection-close>
 <abstract-collection-list> ::= <abstract-collection> | <abstract-collection> <newline> <abstract-collection-list>
@@ -81,12 +85,11 @@
 <maybe-summary-invariant-list> ::= <summary-invariant-list> | ""
 <summary-invariant-list> ::= <summary-invariant> | <summary-invariant> <summary-invariant-list>
 <summary-invariant> ::= <newline> "  " <invariant>
-<invariant> ::= <invariant-mode> <invariant-role> <maybe-induction-point> ": " <go> | <role-transition>
+<invariant> ::= <invariant-mode> <invariant-role> <maybe-induction-atom> ": " <go> | <role-transition>
 <invariant-mode> ::= <mode-preserve> | <mode-establish>
 <invariant-role> ::= "pre-condition" | "post-condition"
-<maybe-induction-point> ::= <induction-point> | ""
-<induction-point> ::= "[" <induction-goal-tag> ": " <induction-component-mode> <induction-component-tag> <maybe-index> "]"
-<induction-component-mode> ::= <mode-initial> | <mode-progress> | <mode-preserve> | <mode-establish>
+<maybe-induction-atom> ::= <induction-atom> | ""
+<induction-atom> ::= "[" <induction-goal-tag> ": " <induction-atom-tag> <maybe-index> "]"
 <maybe-index> ::= "." <index-literal> | ""
 
 <role-transition> ::= "(=)role: " <maybe-reference-operator> <go-variable> <maybe-role-condition> " " <role-verb> " " <role-name>
@@ -97,7 +100,10 @@
 
 <maybe-state-list> ::= <state-list> | ""
 <state-list> ::= <state> | <state> <state-list>
-<state> ::= <newline> "  " <mode-progress> "state[" <abstract-collection-selector> "]: " <state-operator> <go-expression>
+<state> ::= <newline> "  " <mode-progress> "state" <maybe-state-transition> ": " <state-change-expression>
+<maybe-state-transition> ::= <state-transition> | ""
+<state-transition> ::= "[" <induction-goal-tag> ": " <induction-transition-tag> "." <index-literal> "]"
+<state-change-expression> ::= <abstract-collection-selector> " " <state-operator> " " <go-expression>
 <state-operator> ::= "∪" | "∩" | "\\"
 
 <mode-initial> ::= "(-)"
@@ -131,9 +137,11 @@
 (* defined in symbolic-semantics.md *)
 <element-annotation>
 <goal-annotation>
+<equivalence-set>
 <abstract-collection-annotation>
 <abstract-data-structure>
 <state>
+<state-transition>
 <abstract-set>
 <abstract-list>
 <abstract-collection-selector>
@@ -144,7 +152,7 @@
 <role-transition>
 <summary-annotation>
 <summary-binding>
-<induction-role>
+<induction-atom-tag>
 
 (* TODO:
    - may at some point prefer proper BNF for <go-expression>:

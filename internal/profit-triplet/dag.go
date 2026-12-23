@@ -125,7 +125,7 @@ func compare_items[I Item] (a, b I) int { if a.Span().Price == b.Span().Price { 
 /* @-NewPriceSpanSet() */
 func NewPriceSpanSet() (*PriceSpanSet) {
   /* @-NewPriceSpanSet#Construct:
-   *   (?)post-condition[ICS ? B]: fresh.ItemIndex == 0 && len(fresh.N) == 0
+   *   (?)post-condition[ICS: B]: fresh.ItemIndex == 0 && len(fresh.N) == 0
    *   (=)role: fresh becomes idle
    */
   fresh := &PriceSpanSet { roots: make([]Item, 0), tree: interval.NewSearchTree[*Span,int](compare) }
@@ -145,7 +145,7 @@ func (set *PriceSpanSet) newNode(margin int) (*Node) {
    *   (?)post-condition: node.Margin == margin && node.Best == [3]int{ margin, 0, 0 } && len(node.in) == 0 && len(node.out) == 0
    *   (=)role: set becomes expanding
    *   (=)role: node becomes active
-   *   (+)state[set.N]: ∪ node as [ICS: T.0]
+   *   (+)state[ICS: T.0]: set.N ∪ node
    */
   node := &Node {
 		set.ItemIndex,
@@ -170,7 +170,7 @@ func (set *PriceSpanSet) newNode(margin int) (*Node) {
 func (set *PriceSpanSet) newSpan(input *util.Input) (*Span, error) {
 	/* @-PriceSpanSet.newSpan#Construct:
    *   (=)role: span becomes fresh
-   *   (+)state[set.S]: ∪ span.node
+   *   (+)state: set.S ∪ span.node
    */
   span := &Span { set.newNode(input.Margin), make([]*Twin, 0), input.Price, unbounded }
 	/* @-PriceSpanSet.newSpan#Insert: call
@@ -194,7 +194,7 @@ func (set *PriceSpanSet) newSpan(input *util.Input) (*Span, error) {
 func (set *PriceSpanSet) newTwin(input *util.Input, span *Span) (*Twin) {
 	/* @-PriceSpanSet.newTwin#Construct:
    *   (=)role: twin becomes twinned
-   *   (+)state[set.T]: ∪ twin.node
+   *   (+)state: set.T ∪ twin.node
    */
   twin := &Twin { set.newNode(input.Margin), span }
 	/* @-PriceSpanSet.newTwin#Join */
@@ -222,7 +222,7 @@ func (set *PriceSpanSet) makeTwin(source *Span, span *Span) {
 
 	/* @-PriceSpanSet.makeTwin#Construct:
    *   (=)role: source becomes zombie
-   *   (+)state[set.T]: ∪ source.node
+   *   (+)state: set.T ∪ twin.node
    */
   twin := &Twin { source.node, span }
 	/* @-PriceSpanSet.makeTwin#Bind:
@@ -469,7 +469,7 @@ func (set *PriceSpanSet) matchProxy(match *Span, proxy Item) (error) {
    *   (!)pre-condition[TUS]: TreeExcludesTwins(set.tree.{model}, match)
    *   (=)role: set becomes integrating
    *   (=)role: match becomes detached
-   *   (+)state[set.S]: \ match.node
+   *   (+)state: set.S \ match.node
    */
 	set.tree.Delete(match.Span().Price, match.Span().Bound)
   /* @-PriceSpanSet.matchProxy#FindSameInterval: call
@@ -496,7 +496,7 @@ func (set *PriceSpanSet) matchProxy(match *Span, proxy Item) (error) {
      *   (?)pre-condition[TUS]: match != proxy
      *   (=)role: set becomes integrating
      *   (=)role: match becomes attached
-     *   (+)state[set.S]: ∪ match.node
+     *   (+)state: set.S ∪ match.node
      */
     e := set.tree.Insert(match.Price, match.Bound, match)
 		/* @-PriceSpanSet.matchProxy#returnPathReattach: call

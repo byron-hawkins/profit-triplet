@@ -80,7 +80,13 @@ possible semantic effects. Semantics differ between role declaration styles:
   1. take role `R` from the pointer through which `VI` is accessed
   2. identify effect type(s) `E` on `VI` as either "read", "write" or both (according to golang semantics)
      - ignore effects on any pointer `p` to `VI`, such as assignment pointing `p` to some other instance
-     - observe only effects on direct members of `VI`
+     - observable effects differ by the type of VI:
+       - struct: observe only direct members of `VI`, and where that member is a pointer:
+         - observe assignment to the pointer as a write access
+         - observe any kind of dereference as simply a read access
+       - pointer-to-field: observe assignment `*VI = ...` as a write, and any other access as a read
+       - collection: observe any membership change (including overwrite) as write, and other access as read
+       - primitive: observe only the internal value of VI
   3. if for any member of `E`, its constraint list on `VI` does not contain `R`, raise analysis error
 - **reference-style role:** For each access to pointer `VI*`, including within an initialization:
   1. take role `R` from the `VI*`
@@ -227,6 +233,17 @@ equivalence sets, resolve to that declaration. An absent or non-unique tag is an
 The goal function is an ordinary Go function: calls use its Go identifier and normal package scope. Functions
 without a goal annotation may still be used as ordinary helpers in `<go>` fragments.
 
+### <equivalence-set> Proposition that a set of sub-goals is equivalent to the top-annotated goal
+
+**Semantics**
+
+Not yet defined, skip for now. A work-in-progress sketch follows and shall not be evaluated at this time.
+
+Declares a proposition that the listed sub-goals together are sufficient to discharge the top-annotated goal
+assertion. Verification is performed in two steps:
+- evaluate sufficiency of the sub-goals with respect to the top-annotated assertion
+- verify each sub-goal
+
 ### <element-annotation> Limitations at per-line annotations of the program under analysis
 
 **Semantics**
@@ -247,8 +264,18 @@ require a separate invariant established at entry and preserved on every iterati
 
 **Semantics**
 
-Appears immediately before the Go type declaration whose instances carry the declared abstract collections. Each
-collection's state is associated with each instance of that Go type and starts empty.
+Appears immediately before the Go type declaration `T` whose instances carry the declared abstract
+collections. Where element `e` of the collection has type `E`:
+- each collection's membership is of type `E` and associated with each instance of `T`, starting empty
+- `E` may be of kind:
+  - primitive excluding `float32`, `float64`, `complex64` and `complex128`
+    - also exclude any future or declared type capable of yielding `NaN`
+  - pointer to struct
+  - interface, provided instances are always pointers
+- `E` may be neither a collection nor a pointer to a collection
+  - effectively, any collection of collections is prohibited
+Comparators defined by the user are the responsibility of the user and fall outside the scope of analysis
+safety measures; should such a comparator panic, raise analysis error.
 
 ### <abstract-data-structure> Specify containers for <abstract-collection-annotation>
 
@@ -273,7 +300,10 @@ Operations refer to an implicit meta declaration: `type Comparator[T any] = func
 
 **Semantics**
 
-Updates the named AC as if by assignment:
+Perform an abstract assignment to the named AC, taking effect after all semantics of the top-annotated line
+have taken effect, but prior to evaluation of any post-condition <invariant>, and prior to any control flow
+such as induced by `break`, `continue`, `return`. In case of `panic`, assignment is abandoned. Where multiple
+<state> occur in the same annotation, application takes effect in lexical order. Assignment has the form:
 
 ```text
 AC = AC operator operand
@@ -281,24 +311,31 @@ AC = AC operator operand
 
 Classify each operand from its statically resolved Go type; do not infer its role from runtime behavior:
 
-- If the operand's type is compatible with the AC element type, interpret it as one element, i.e. a singleton
-  operand.
+- If the operand is assignable to the AC element type, interpret it as one element, i.e. a singleton operand.
 - Otherwise, an operand may be interpreted as a collection only when its static type is a supported array,
-  slice, or vector type and its element type is compatible with the AC element type. A vector type is supported
-  only when its element type and ordered contents are explicitly available from its declaration or declared
-  model.
+  slice, or vector type and an element is assignable to the AC element type. A vector type is supported only
+  when its element type and ordered contents are explicitly available from its declaration or declared model.
 - Do not interpret maps, structs, interfaces, iterators, or other aggregate types as collection operands.
-- If the operand's type or element type cannot be statically resolved well enough to classify it, reject it as
-  insufficiently defined. If its type is fully resolved but is not a compatible element or supported
-  collection, reject it as incompatible. Do not silently coerce either case.
+- If the operand's type or element type cannot be statically resolved well enough to classify it, reject it
+  as insufficiently defined. If its type is fully resolved but the above assignability condition fails, reject
+  the operand as incompatible. Do not silently coerce either case.
+
+### <state-transition> link the containing <state> to an induction scheme
+
+**Semantics**
+
+Where the induction scheme outlined under <induction-goal-tag> refers to the induction transition specified by
+this annotation element as `<induction-transition-tag> "." <index-literal>`, interpretation should resolve that
+reference to the <state-change-expression> of the containing <state> annotation.
 
 ### <abstract-set> Operators for <abstract-data-structure> of kind `set`
 
 **Semantics**
 
 `∪`, `∩`, and `\` use ordinary set union, intersection, and difference. Duplicates are discarded and order is
-irrelevant. Set elements must have a defined equality relation; for this Go-oriented semantics, require a
-comparable element type and use Go `==`.
+irrelevant. Set elements `e1` and `e2` of type `E` are compared by `==`. A set permits `nil` under built-in
+golang equality semantics; otherwise, when adding `e` to a set, with `E` an interface, if
+`reflect.ValueOf(e).Kind() != reflect.Ptr`, then raise analysis error.
 
 ### <abstract-list> Operators for <abstract-data-structure> of kind `list`
 
@@ -320,14 +357,15 @@ vector order and multiplicity are preserved when forming its operand sequence.
 Identical to <go-expression>, additionally requiring, as its final dot-delimited term, the name of an abstract
 collection associated with the resolved type of the complete preceding expression stem.
 
-### <induction-role>
+### <induction-atom-tag> identify an atom of an induction step
 
 **Semantics**
 
-One-letter codes associating the contained <induction-point> with a role in its goal:
-- **B**: base condition of the induction
-- **H**: hypothesis condition, establishing that induction has held up to the annotated line
-- **C**: conclusion condition to indicate that the induction step is complete at the annotated line, such
-         that the main proof obligation of <induction-goal-tag> can be decided with no additional factors
-For a particular goal, more than one instance of each role is allowed, provided that each appears on a
-control flow path distinct from any other instance of that role.
+Corresponds to a trivial <induction-component>, or one atom of a potentially complex <induction-component>,
+identified by its tag:
+- <induction-base-tag> for <induction-base>
+- <induction-hypothesis-tag> for an atom of an <induction-hypothesis>
+- <induction-transition-tag> together with an <index-literal>, for an atom of an <induction-transition>
+- <induction-conclusion-tag> for an atom of an <induction-conclusion>
+Composition of the induction is specified by the <induction-scheme> containing the tagged components, with
+interpretation defined in sibling file "symbolic-induction-scheme.md".
