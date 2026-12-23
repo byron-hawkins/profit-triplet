@@ -272,8 +272,8 @@ collections. Where element `e` of the collection has type `E`:
     - also exclude any future or declared type capable of yielding `NaN`
   - pointer to struct
   - interface, provided instances are always pointers
-- `E` may be neither a collection nor a pointer to a collection
-  - effectively, any collection of collections is prohibited
+- `E` may not be a collection; analysis may perform no iteration during comparison of two set elements
+  - custom comparators may perform iteration, provided that an ordinary comparison result is produced
 Comparators defined by the user are the responsibility of the user and fall outside the scope of analysis
 safety measures; should such a comparator panic, raise analysis error.
 
@@ -300,10 +300,18 @@ Operations refer to an implicit meta declaration: `type Comparator[T any] = func
 
 **Semantics**
 
-Perform an abstract assignment to the named AC, taking effect after all semantics of the top-annotated line
-have taken effect, but prior to evaluation of any post-condition <invariant>, and prior to any control flow
-such as induced by `break`, `continue`, `return`. In case of `panic`, assignment is abandoned. Where multiple
-<state> occur in the same annotation, application takes effect in lexical order. Assignment has the form:
+Perform an abstract assignment to the named AC, subject to the following:
+- timing: assignment takes effect after all semantics of the top-annotated line have taken effect, but:
+  - prior to evaluation of any post-condition <invariant>
+  - prior to any control flow such as induced by `break`, `continue`, `return`
+- iteration:
+  - loops: a <state> may not appear on any kind of loop head
+  - goto: where a <state> appears in the top-annotation of a golang label identifier, its assignment takes
+    effect each time control flow crosses that label (prior to the first so-labelled source line)
+    - if code directly follows on the labelled line, a <state> annotation is prohibited (inherent ambiguoity)
+- panic: assignment is abandoned
+- ordering: where multiple <state> occur in the same annotation, application takes effect in lexical order
+Assignment has the form:
 
 ```text
 AC = AC operator operand

@@ -32,12 +32,22 @@ Grammar locators for the following list of symbolic kinds are imported by `symbo
 
 ### <go> Block of free-form golang code
 
-- a Model Projection is resolved according to the global rule
-- an Abstract Collection Selector is resolved according to the global rule
-
 **Grammar Locator:**
 
-free-form inline golang, non-empty, excluding newline and "*/", supporting global operator Model Projection.
+Free-form inline golang, non-empty, excluding newline and "*/",  subject to the following:
+- constraints according to context:
+  - **<alias>**: for analysis purposes, the <go> block acts as a substitute for the top-annotated source
+                 line; analysis should proceed as if that line were lexically replaced with the alias
+    - analysis should accordingly account for side effects, including assignments to local variables
+  - **<invariant>**:
+    - if the <go> block defines an anonymous function, it must return `bool`, and analysis calls it
+      - golang capture rules apply, just as for ordinary apanonymous functions
+      - parameters are prohibited on such a function (raise analysis error)
+    - else the <go> block must be a golang expression having a `bool` result
+    - in either case, side effects are not permitted, even at analysis scope (e.g., abstract collections)
+- interpretation:
+  - a Model Projection is resolved according to the global rule
+  - an Abstract Collection Selector is resolved according to the global rule
 
 ### <go-type> A golang type reference
 
@@ -60,6 +70,7 @@ a valid golang expression with the following limitations:
 - no side effects or variable assignments are allowed
   - all function calls of any kind, along with panic, are prohibited
   - conversions of the form `T(x)` are prohibited to avoid ambiguity
+- dereference with `*` is prohibited
 - every dot-dereferenced pointer must be proven non-nil,
   otherwise analysis stops with an "unknown value flow" error
 - summary selector form `.{model}` is prohibited
@@ -112,7 +123,8 @@ simple invocation of a package level function F, where:
 
 **Grammar Locator:**
 
-an arbitrarily chosen name, referring to the <source-line> of the enclosing <element-annotation>
+An arbitrarily chosen name, referring to the <source-line> of the enclosing <element-annotation>, which must
+be unique within the enclosing <scope-qualified-function> (else raise analysis error).
 
 ### <positive-integer> a natural number
 

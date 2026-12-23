@@ -143,7 +143,6 @@ func (set *PriceSpanSet) newNode(margin int) (*Node) {
 
   /* @-newNode#Construct:
    *   (?)post-condition: node.Margin == margin && node.Best == [3]int{ margin, 0, 0 } && len(node.in) == 0 && len(node.out) == 0
-   *   (=)role: set becomes expanding
    *   (=)role: node becomes active
    *   (+)state[ICS: T.0]: set.N ∪ node
    */
@@ -155,7 +154,8 @@ func (set *PriceSpanSet) newNode(margin int) (*Node) {
 		make([]Item, 0),
 	}
   /* @-newNode#IncrementIndex:
-   *   (+)transition[ICS: T.1]
+   *   (+)post-condition[ICS: T.1]: set.ItemIndex == (node.index + 1)
+   *   (=)role: set becomes expanding
    */
   set.ItemIndex++
   /* @-newNode#return:
