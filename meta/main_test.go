@@ -64,6 +64,72 @@ func TestLintReportsInvalidAndContinues(t *testing.T) {
 	}
 }
 
+func TestLintReportsAnnotationErrorLines(t *testing.T) {
+	tests := []struct {
+		name, source, message string
+		line                  int
+	}{
+		{
+			"condition",
+			"package sample\n/* @-F#X:\n *   (=)role: p is active\n *   (?)pre-condition[G]: true\n *   (+)state: broken\n */\nfunc F() {}\n",
+			"invalid induction atom", 4,
+		},
+		{
+			"state",
+			"package sample\n/* @-F#X:\n *   (?)pre-condition: true\n *   (+)state: set.S ∪ f(x)\n */\nfunc F() {}\n",
+			"invalid state annotation", 4,
+		},
+		{
+			"summary binding",
+			"package sample\n/* @+T: constructor\n *   (=)binding: pkg.F(x)\n */\nfunc F() {}\n",
+			"invalid summary binding", 3,
+		},
+		{
+			"induction rule",
+			"package sample\n/* @^goal: G\n *   (-)base: B => H\n *   (+)transition: T[0]\n */\nfunc G() {}\n",
+			"invalid induction rule", 4,
+		},
+		{
+			"collection entry",
+			"package sample\n/* @={A int}\n * @=[B int\n */\ntype T struct{}\n",
+			"missing its closing delimiter", 3,
+		},
+		{
+			"collection decoration",
+			"package sample\n/* @={A int}\n invalid\n */\ntype T struct{}\n",
+			"expected decorated comment line", 3,
+		},
+		{
+			"collection inline close",
+			"package sample\n/* @={A int}\n * @=[B int]*/\ntype T struct{}\n",
+			"requires a space before", 3,
+		},
+		{
+			"header",
+			"package sample\n/* @-F()  */\nfunc F() {}\n",
+			"invalid element tag", 2,
+		},
+	}
+	for _, tt := range tests {
+		for _, ending := range []string{"\n", "\r\n"} {
+			t.Run(tt.name+map[string]string{"\n": "/LF", "\r\n": "/CRLF"}[ending], func(t *testing.T) {
+				path := filepath.Join(t.TempDir(), "sample.go")
+				source := strings.ReplaceAll(tt.source, "\n", ending)
+				if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+					t.Fatal(err)
+				}
+				_, diagnostics, _, err := lintFile(path)
+				if err != nil || len(diagnostics) != 1 {
+					t.Fatalf("diagnostics = %+v, error = %v", diagnostics, err)
+				}
+				if diagnostics[0].Line != tt.line || !strings.Contains(diagnostics[0].Message, tt.message) {
+					t.Fatalf("diagnostic = %+v; want line %d containing %q", diagnostics[0], tt.line, tt.message)
+				}
+			})
+		}
+	}
+}
+
 func TestLintFindsMalformedOpening(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "sample.go")
 	source := "package sample\n/*@-F()*/\nfunc F() {}\n/* ordinary comment mentioning @item */\n"
@@ -83,7 +149,7 @@ func TestRunPackageDiscoveryAndJSON(t *testing.T) {
 	dir := t.TempDir()
 	for name, content := range map[string]string{
 		"go.mod":         "module example.test/sample\n\ngo 1.25.0\n",
-		"sample.go":      "package sample\n/* @== roles: &Node {ready,done} */\n\n/* @={N int} */\ntype Node int\n/* @^goal: TUS */\nfunc F() {}\n/* @+Node: constructor\n *   (=)binding: initializer\n */\nfunc New() int { return 0 }\n/* @-F#X:\n *   (=)role: &x as *Node becomes ready\n *   (?)pre-condition: x != nil\n */\nvar x *Node /* @= read {ready}, write {done} */\n",
+		"sample.go":      "package sample\n/* @== roles: &Node {ready,done} */\n\n/* @={N int} */\ntype Node int\n/* @^goal: TUS\n *   (-)base: B => H\n *   (+)transition: T[1]\n */\nfunc F() {}\n/* @+Node: constructor\n *   (=)binding: initializer\n */\nfunc New() int { return 0 }\n/* @-F#X:\n *   (=)role: &x as *Node becomes ready\n *   (?)pre-condition[TUS: (!)H.0]: x != nil\n *   (+)state[TUS: T.0]: x.N ∪ x\n */\nvar x *Node /* @= read {ready}, write {done} */\n",
 		"sample_test.go": "package sample\n/* @-F() */\nfunc F() {}\n",
 	} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0600); err != nil {
@@ -110,11 +176,12 @@ func TestRunPackageDiscoveryAndJSON(t *testing.T) {
 	if err := json.Unmarshal(data, &result); err != nil {
 		t.Fatal(err)
 	}
-	if result.Version != 4 || len(result.Sources) != 1 || len(result.Sources[0].SHA256) != 64 ||
+	if result.Version != 5 || len(result.Sources) != 1 || len(result.Sources[0].SHA256) != 64 ||
 		len(result.Annotations) != 6 || result.Annotations[0].Roles == nil ||
 		result.Annotations[0].Roles.ReferenceType != "Node" ||
 		result.Annotations[1].Collections[0].Name != "N" ||
-		result.Annotations[2].Goal != "TUS" || result.Annotations[3].SummaryLabel != "constructor" ||
+		result.Annotations[2].Goal != "TUS" || len(result.Annotations[2].Scheme) != 2 ||
+		result.Annotations[2].Scheme[1] != "(+)transition: T[1]" || result.Annotations[3].SummaryLabel != "constructor" ||
 		len(result.Annotations[3].Bindings) != 1 || result.Annotations[3].Bindings[0] != "initializer" ||
 		len(result.Annotations[4].Invariants) != 2 || result.Annotations[4].Invariants[0].Transition == nil ||
 		result.Annotations[4].Invariants[0].Transition.Variable != "x" ||
@@ -122,6 +189,15 @@ func TestRunPackageDiscoveryAndJSON(t *testing.T) {
 		result.Annotations[4].Invariants[0].Transition.TypeCondition != "*Node" ||
 		result.Annotations[4].Invariants[0].Transition.Verb != "becomes" ||
 		result.Annotations[4].Invariants[1].Expression != "x != nil" ||
+		result.Annotations[4].Invariants[1].Goal != "TUS" ||
+		result.Annotations[4].Invariants[1].Atom == nil ||
+		result.Annotations[4].Invariants[1].Atom.Mode != "(!)" ||
+		result.Annotations[4].Invariants[1].Atom.Tag != "H" ||
+		result.Annotations[4].Invariants[1].Atom.Index != "0" ||
+		len(result.Annotations[4].States) != 1 || result.Annotations[4].States[0].Transition == nil ||
+		result.Annotations[4].States[0].Transition.Goal != "TUS" ||
+		result.Annotations[4].States[0].Transition.Tag != "T" ||
+		result.Annotations[4].States[0].Transition.Index != "0" ||
 		result.Annotations[5].Access == nil || result.Annotations[5].Access.Write == nil ||
 		len(result.Annotations[5].Access.Read.Roles) != 1 || result.Annotations[5].Access.Read.Roles[0] != "ready" ||
 		len(result.Annotations[5].Access.Write.Roles) != 1 || result.Annotations[5].Access.Write.Roles[0] != "done" {
@@ -133,7 +209,7 @@ func TestRunErrorsDoNotEmitJSON(t *testing.T) {
 	dir := t.TempDir()
 	for name, content := range map[string]string{
 		"go.mod":    "module example.test/sample\n\ngo 1.25.0\n",
-		"sample.go": "package sample\n/* @={N int */\ntype Node int\n",
+		"sample.go": "package sample\n/* @={N int}\n * @=[S int\n */\ntype Node int\n",
 	} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0600); err != nil {
 			t.Fatal(err)
@@ -154,7 +230,7 @@ func TestRunErrorsDoNotEmitJSON(t *testing.T) {
 	if _, err := os.Stat("meta.json"); !os.IsNotExist(err) {
 		t.Fatalf("JSON written on failure: %v", err)
 	}
-	if !strings.Contains(stderr.String(), "sample.go:2:1:") {
+	if !strings.Contains(stderr.String(), "sample.go:3:1:") {
 		t.Fatalf("missing diagnostic location: %s", stderr.String())
 	}
 	if err := os.WriteFile("meta.json", []byte("previous result"), 0600); err != nil {

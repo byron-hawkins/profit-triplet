@@ -311,6 +311,7 @@ Perform an abstract assignment to the named AC, subject to the following:
     - if code directly follows on the labelled line, a <state> annotation is prohibited (inherent ambiguoity)
 - panic: assignment is abandoned
 - ordering: where multiple <state> occur in the same annotation, application takes effect in lexical order
+
 Assignment has the form:
 
 ```text

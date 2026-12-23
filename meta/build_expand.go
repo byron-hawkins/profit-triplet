@@ -119,6 +119,11 @@ func expandBuildFile(pkg *buildPackage, file *buildFile) ([]byte, []int, []bool,
 				problems = append(problems, buildProblem{line, err.Error()})
 				continue
 			}
+			if parsed, err := parser.ParseExpr(expr); err == nil {
+				if _, ok := ast.Unparen(parsed).(*ast.FuncLit); ok {
+					expr = "(" + expr + ")()"
+				}
+			}
 			for _, helper := range operationHelpers {
 				if helper.file != file {
 					problems = append(problems, buildProblem{line, "NYI: collection operation helper is declared in another source file"})

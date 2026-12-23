@@ -44,6 +44,7 @@ type annotation struct {
 	Bindings     []string           `json:"bindings,omitempty"`
 	Goal         string             `json:"goal,omitempty"`
 	Equivalence  []string           `json:"equivalence,omitempty"`
+	Scheme       []string           `json:"scheme,omitempty"`
 	Collections  []collection       `json:"collections,omitempty"`
 	Roles        *roleDeclaration   `json:"roles,omitempty"`
 	Access       *accessConstraints `json:"access,omitempty"`
@@ -83,14 +84,28 @@ type invariant struct {
 	Mode       string          `json:"mode,omitempty"`
 	Role       string          `json:"role,omitempty"`
 	Goal       string          `json:"goal,omitempty"`
+	Atom       *inductionAtom  `json:"atom,omitempty"`
 	Expression string          `json:"expression,omitempty"`
 	Transition *roleTransition `json:"transition,omitempty"`
 }
 
+type inductionAtom struct {
+	Mode  string `json:"mode"`
+	Tag   string `json:"tag"`
+	Index string `json:"index,omitempty"`
+}
+
+type stateTransition struct {
+	Goal  string `json:"goal"`
+	Tag   string `json:"tag"`
+	Index string `json:"index"`
+}
+
 type state struct {
-	Collection string `json:"collection"`
-	Operator   string `json:"operator"`
-	Operand    string `json:"operand"`
+	Collection string           `json:"collection"`
+	Operator   string           `json:"operator"`
+	Operand    string           `json:"operand"`
+	Transition *stateTransition `json:"transition,omitempty"`
 }
 
 type report struct {
@@ -153,7 +168,7 @@ func run(args []string, stdout, stderr io.Writer) error {
 		paths = append(paths, path)
 	}
 	sort.Strings(paths)
-	result := report{Version: 4, GoArgs: goArgs, Sources: []sourceInfo{}, Annotations: []annotation{}}
+	result := report{Version: 5, GoArgs: goArgs, Sources: []sourceInfo{}, Annotations: []annotation{}}
 	var diagnostics []diagnostic
 	for _, path := range paths {
 		found, problems, hash, err := lintFile(path)
@@ -234,7 +249,13 @@ func lintFile(path string) ([]annotation, []diagnostic, string, error) {
 			raw := string(src[pos.Offset : pos.Offset+2+end+2])
 			a, err := parseAnnotation(raw)
 			if err != nil {
-				diagnostics = append(diagnostics, diagnostic{path, pos.Line, pos.Column, err.Error()})
+				line, column := pos.Line, pos.Column
+				var located *annotationLineError
+				if errors.As(err, &located) && located.offset > 0 {
+					line += located.offset
+					column = 1
+				}
+				diagnostics = append(diagnostics, diagnostic{path, line, column, err.Error()})
 				continue
 			}
 			a.File, a.Line, a.Column = path, pos.Line, pos.Column

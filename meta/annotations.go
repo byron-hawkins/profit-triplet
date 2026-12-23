@@ -12,8 +12,20 @@ import (
 )
 
 var (
-	invariantPattern = regexp.MustCompile(`^(\(!\)|\(\?\))(pre-condition|post-condition)(?:\[([\pL\pN]+)\])?: (.+)$`)
+	invariantPattern = regexp.MustCompile(`^(\(!\)|\(\?\))(pre-condition|post-condition)(?:\[([^\]]+)\])?: (.+)$`)
 )
+
+type annotationLineError struct {
+	offset int
+	err    error
+}
+
+func (e *annotationLineError) Error() string { return e.err.Error() }
+func (e *annotationLineError) Unwrap() error { return e.err }
+
+func annotationErrorAt(offset int, err error) error {
+	return &annotationLineError{offset: offset, err: err}
+}
 
 func parseAnnotation(raw string) (annotation, error) {
 	var a annotation
@@ -22,8 +34,8 @@ func parseAnnotation(raw string) (annotation, error) {
 	}
 	text := strings.TrimSuffix(strings.TrimPrefix(raw, "/* "), "*/")
 	text = strings.ReplaceAll(text, "\r\n", "\n")
-	if strings.ContainsRune(text, '\r') {
-		return a, fmt.Errorf("invalid carriage return in annotation")
+	if i := strings.IndexByte(text, '\r'); i >= 0 {
+		return a, annotationErrorAt(strings.Count(text[:i], "\n"), fmt.Errorf("invalid carriage return in annotation"))
 	}
 	switch {
 	case strings.HasPrefix(text, "@=="):
@@ -175,32 +187,32 @@ func parseCollection(text string) (annotation, error) {
 	} else if len(lines) > 0 && strings.Trim(text[strings.LastIndex(text, "\n")+1:], " ") != "" {
 		last := len(lines) - 1
 		if !strings.HasSuffix(lines[last], " ") {
-			return a, fmt.Errorf("inline collection comment requires a space before */")
+			return a, annotationErrorAt(last+1, fmt.Errorf("inline collection comment requires a space before */"))
 		}
 		lines[last] = strings.TrimSuffix(lines[last], " ")
 	}
 	entries := []string{head}
-	for _, line := range lines {
+	for i, line := range lines {
 		entry, err := decorated(line)
 		if err != nil {
-			return a, err
+			return a, annotationErrorAt(i+1, err)
 		}
 		entries = append(entries, entry)
 	}
-	for _, entry := range entries {
+	for i, entry := range entries {
 		if len(entry) < 5 || (!strings.HasPrefix(entry, "@={") && !strings.HasPrefix(entry, "@=[")) {
-			return a, fmt.Errorf("invalid collection declaration")
+			return a, annotationErrorAt(i, fmt.Errorf("invalid collection declaration"))
 		}
 		kind, closing := "set", byte('}')
 		if entry[2] == '[' {
 			kind, closing = "list", ']'
 		}
 		if entry[len(entry)-1] != closing {
-			return a, fmt.Errorf("collection declaration is missing its closing delimiter")
+			return a, annotationErrorAt(i, fmt.Errorf("collection declaration is missing its closing delimiter"))
 		}
 		name, typ, ok := strings.Cut(entry[3:len(entry)-1], " ")
 		if !ok || !identifier(name) || !validType(typ) {
-			return a, fmt.Errorf("invalid collection name or Go type")
+			return a, annotationErrorAt(i, fmt.Errorf("invalid collection name or Go type"))
 		}
 		a.Collections = append(a.Collections, collection{kind, name, typ})
 	}
@@ -307,12 +319,18 @@ func parseSummary(text string) (annotation, error) {
 
 func parseGoal(text string) (annotation, error) {
 	a := annotation{Kind: "goal"}
-	if !strings.HasPrefix(text, "@^goal: ") || !strings.HasSuffix(text, " ") || strings.ContainsAny(text, "\r\n") {
+	head, lines, multiline, err := commentLines(text)
+	if err != nil || !strings.HasPrefix(head, "@^goal: ") {
 		return a, fmt.Errorf("invalid goal annotation")
 	}
-	header := strings.TrimSuffix(strings.TrimPrefix(text, "@^goal: "), " ")
+	if !multiline {
+		head = strings.TrimSuffix(head, " ")
+	} else if len(lines) > 0 && strings.HasSuffix(lines[len(lines)-1], " ") {
+		lines[len(lines)-1] = strings.TrimSuffix(lines[len(lines)-1], " ")
+	}
+	header := strings.TrimPrefix(head, "@^goal: ")
 	goal, equivalence, hasEquivalence := strings.Cut(header, " <=> {")
-	if !alphaNumeric(goal) {
+	if !identifier(goal) {
 		return a, fmt.Errorf("invalid goal tag")
 	}
 	a.Goal = goal
@@ -324,48 +342,151 @@ func parseGoal(text string) (annotation, error) {
 			if strings.HasPrefix(item, " ") {
 				item = item[1:]
 			}
-			if !alphaNumeric(item) {
+			if !identifier(item) {
 				return a, fmt.Errorf("invalid equivalence-set tag")
 			}
 			a.Equivalence = append(a.Equivalence, item)
 		}
 	}
+	for i, line := range lines {
+		content, err := decorated(line)
+		if err != nil || !strings.HasPrefix(content, "  ") {
+			return a, annotationErrorAt(i+1, fmt.Errorf("invalid induction rule indentation"))
+		}
+		content = content[2:]
+		if !validInductionRule(content) {
+			return a, annotationErrorAt(i+1, fmt.Errorf("invalid induction rule %q", content))
+		}
+		a.Scheme = append(a.Scheme, content)
+	}
 	return a, nil
+}
+
+func validIndex(s string, positive bool) bool {
+	if s == "" || len(s) > 1 && s[0] == '0' || positive && s == "0" {
+		return false
+	}
+	for _, c := range s {
+		if c < '0' || c > '9' {
+			return false
+		}
+	}
+	return true
+}
+
+func transitionReference(s string) (string, string, bool) {
+	tag, index, ok := strings.Cut(s, ".")
+	return tag, index, ok && identifier(tag) && validIndex(index, false)
+}
+
+func validInductionFact(s string) bool {
+	if !strings.HasPrefix(s, "all(") {
+		return identifier(s)
+	}
+	if !strings.HasSuffix(s, ")") {
+		return false
+	}
+	for _, part := range strings.Split(s[len("all("):len(s)-1], ", ") {
+		if !identifier(part) {
+			return false
+		}
+	}
+	return true
+}
+
+func validInductionTransition(s string) bool {
+	prefix := ""
+	for _, candidate := range []string{"sequence(", "cases("} {
+		if strings.HasPrefix(s, candidate) {
+			prefix = candidate
+			break
+		}
+	}
+	if prefix == "" {
+		_, _, ok := transitionReference(s)
+		return ok
+	}
+	if !strings.HasSuffix(s, ")") {
+		return false
+	}
+	body := s[len(prefix) : len(s)-1]
+	depth, start := 0, 0
+	for i := 0; i < len(body); i++ {
+		switch body[i] {
+		case '(':
+			depth++
+		case ')':
+			depth--
+			if depth < 0 {
+				return false
+			}
+		case ',':
+			if depth == 0 {
+				if i+1 >= len(body) || body[i+1] != ' ' || !validInductionTransition(body[start:i]) {
+					return false
+				}
+				start = i + 2
+				i++
+			}
+		}
+	}
+	return depth == 0 && validInductionTransition(body[start:])
+}
+
+func validInductionRule(s string) bool {
+	switch {
+	case strings.HasPrefix(s, "(-)base: "):
+		left, right, ok := strings.Cut(strings.TrimPrefix(s, "(-)base: "), " => ")
+		return ok && identifier(left) && identifier(right)
+	case strings.HasPrefix(s, "(+)transition: "):
+		tag, rest, ok := strings.Cut(strings.TrimPrefix(s, "(+)transition: "), "[")
+		return ok && identifier(tag) && strings.HasSuffix(rest, "]") && validIndex(strings.TrimSuffix(rest, "]"), true)
+	case strings.HasPrefix(s, "(?)step "):
+		name, body, ok := strings.Cut(strings.TrimPrefix(s, "(?)step "), ": ")
+		parts := strings.Split(body, " => ")
+		return ok && identifier(name) && len(parts) == 3 && validInductionFact(parts[0]) &&
+			validInductionTransition(parts[1]) && validInductionFact(parts[2])
+	case strings.HasPrefix(s, "(!)frame: "):
+		left, right, ok := strings.Cut(strings.TrimPrefix(s, "(!)frame: "), " <= ")
+		return ok && identifier(left) && identifier(right)
+	default:
+		return false
+	}
 }
 
 func parseDetails(a *annotation, lines []string, summary bool) error {
 	phase := 0
-	for _, line := range lines {
+	for i, line := range lines {
 		content, err := decorated(line)
 		if err != nil {
-			return err
+			return annotationErrorAt(i+1, err)
 		}
 		if !strings.HasPrefix(content, "  ") {
-			return fmt.Errorf("annotation detail requires two spaces after '* '")
+			return annotationErrorAt(i+1, fmt.Errorf("annotation detail requires two spaces after '* '"))
 		}
 		content = content[2:]
 		if strings.HasPrefix(content, "alias ") && !summary && a.Alias == "" && phase == 0 && len(a.Labels) > 0 {
 			a.Alias = strings.TrimPrefix(content, "alias ")
 			if !validGoFragment(a.Alias) {
-				return fmt.Errorf("invalid alias Go syntax")
+				return annotationErrorAt(i+1, fmt.Errorf("invalid alias Go syntax"))
 			}
 			continue
 		}
 		if strings.HasPrefix(content, "(=)binding: ") && summary && phase == 0 {
 			source := strings.TrimPrefix(content, "(=)binding: ")
 			if source != "" && source != "initializer" && !validType(source) && !validCallable(source) {
-				return fmt.Errorf("invalid summary binding")
+				return annotationErrorAt(i+1, fmt.Errorf("invalid summary binding"))
 			}
 			a.Bindings = append(a.Bindings, source)
 			continue
 		}
 		if strings.HasPrefix(content, "(=)role: ") {
 			if phase == 2 {
-				return fmt.Errorf("role transitions must precede state annotations")
+				return annotationErrorAt(i+1, fmt.Errorf("role transitions must precede state annotations"))
 			}
 			transition, err := parseRoleTransition(strings.TrimPrefix(content, "(=)role: "))
 			if err != nil {
-				return err
+				return annotationErrorAt(i+1, err)
 			}
 			phase = 1
 			a.Invariants = append(a.Invariants, invariant{Transition: &transition})
@@ -373,12 +494,12 @@ func parseDetails(a *annotation, lines []string, summary bool) error {
 		}
 		if strings.HasPrefix(content, "(?)") || strings.HasPrefix(content, "(!)") {
 			if phase == 2 {
-				return fmt.Errorf("invariants must precede state annotations")
+				return annotationErrorAt(i+1, fmt.Errorf("invariants must precede state annotations"))
 			}
 			phase = 1
 			inv, err := parseInvariant(content)
 			if err != nil {
-				return err
+				return annotationErrorAt(i+1, err)
 			}
 			a.Invariants = append(a.Invariants, inv)
 			continue
@@ -387,59 +508,59 @@ func parseDetails(a *annotation, lines []string, summary bool) error {
 			phase = 2
 			parsed, ok := parseState(content)
 			if !ok {
-				return fmt.Errorf("invalid state annotation")
+				return annotationErrorAt(i+1, fmt.Errorf("invalid state annotation"))
 			}
 			a.States = append(a.States, parsed)
 			continue
 		}
-		return fmt.Errorf("invalid annotation detail %q", content)
+		return annotationErrorAt(i+1, fmt.Errorf("invalid annotation detail %q", content))
 	}
 	return nil
 }
 
 func parseState(text string) (state, bool) {
-	const prefix = "(+)state["
+	const prefix = "(+)state"
 	if !strings.HasPrefix(text, prefix) {
 		return state{}, false
 	}
 	body := strings.TrimPrefix(text, prefix)
-	fset := token.NewFileSet()
-	file := fset.AddFile("", -1, len(body))
-	var scan scanner.Scanner
-	scan.Init(file, []byte(body), nil, 0)
-	depth := 0
-	for {
-		pos, tok, _ := scan.Scan()
-		switch tok {
-		case token.EOF:
-			return state{}, false
-		case token.LBRACK:
-			depth++
-		case token.RBRACK:
-			if depth > 0 {
-				depth--
-				continue
-			}
-			offset := file.Offset(pos)
-			selector := body[:offset]
-			expr, err := parser.ParseExpr(selector)
-			if err != nil || !validGoExpression(selector) {
-				return state{}, false
-			}
-			if _, ok := expr.(*ast.SelectorExpr); !ok {
-				return state{}, false
-			}
-			tail := body[offset+1:]
-			for _, operator := range []string{"∪", "∩", `\`} {
-				prefix := ": " + operator + " "
-				if strings.HasPrefix(tail, prefix) {
-					operand := strings.TrimPrefix(tail, prefix)
-					return state{selector, operator, operand}, validGoExpression(operand)
-				}
-			}
+	var transition *stateTransition
+	if strings.HasPrefix(body, "[") {
+		end := strings.IndexByte(body, ']')
+		if end < 0 {
 			return state{}, false
 		}
+		goal, ref, ok := strings.Cut(body[1:end], ": ")
+		tag, index, valid := transitionReference(ref)
+		if !ok || !identifier(goal) || !valid {
+			return state{}, false
+		}
+		transition = &stateTransition{Goal: goal, Tag: tag, Index: index}
+		body = body[end+1:]
 	}
+	if !strings.HasPrefix(body, ": ") {
+		return state{}, false
+	}
+	body = strings.TrimPrefix(body, ": ")
+	for _, operator := range []string{"∪", "∩", `\`} {
+		delimiter := " " + operator + " "
+		for start := 0; start < len(body); {
+			offset := strings.Index(body[start:], delimiter)
+			if offset < 0 {
+				break
+			}
+			offset += start
+			selector, operand := body[:offset], body[offset+len(delimiter):]
+			expr, err := parser.ParseExpr(selector)
+			if err == nil && validGoExpression(selector) && validGoExpression(operand) {
+				if _, ok := expr.(*ast.SelectorExpr); ok {
+					return state{Collection: selector, Operator: operator, Operand: operand, Transition: transition}, true
+				}
+			}
+			start = offset + len(delimiter)
+		}
+	}
+	return state{}, false
 }
 
 func parseInvariant(text string) (invariant, error) {
@@ -447,7 +568,24 @@ func parseInvariant(text string) (invariant, error) {
 	if m == nil || !validGoFragment(m[4]) {
 		return invariant{}, fmt.Errorf("invalid invariant syntax")
 	}
-	return invariant{Mode: m[1], Role: m[2], Goal: m[3], Expression: m[4]}, nil
+	inv := invariant{Mode: m[1], Role: m[2], Expression: m[4]}
+	if m[3] != "" {
+		goal, atom, ok := strings.Cut(m[3], ": ")
+		if !ok || !identifier(goal) || len(atom) < 4 {
+			return invariant{}, fmt.Errorf("invalid induction atom")
+		}
+		mode := atom[:3]
+		if mode != "(-)" && mode != "(+)" && mode != "(!)" && mode != "(?)" {
+			return invariant{}, fmt.Errorf("invalid induction atom mode")
+		}
+		tag, index, hasIndex := strings.Cut(atom[3:], ".")
+		if !identifier(tag) || hasIndex && !validIndex(index, false) {
+			return invariant{}, fmt.Errorf("invalid induction atom tag or index")
+		}
+		inv.Goal = goal
+		inv.Atom = &inductionAtom{Mode: mode, Tag: tag, Index: index}
+	}
+	return inv, nil
 }
 
 func parseRoleTransition(text string) (roleTransition, error) {
@@ -545,18 +683,6 @@ func validRoleVariable(s string) bool {
 }
 
 func identifier(s string) bool { return token.IsIdentifier(s) }
-
-func alphaNumeric(s string) bool {
-	if s == "" {
-		return false
-	}
-	for _, r := range s {
-		if !unicode.IsLetter(r) && !unicode.IsDigit(r) {
-			return false
-		}
-	}
-	return true
-}
 
 func validElementTag(tag string) bool {
 	if pos := strings.LastIndex(tag, "#"); pos >= 0 {
@@ -667,7 +793,9 @@ func validGoExpression(s string) bool {
 	valid := true
 	ast.Inspect(expr, func(n ast.Node) bool {
 		switch n.(type) {
-		case *ast.CallExpr, *ast.AssignStmt, *ast.IncDecStmt, *ast.SendStmt, *ast.GoStmt, *ast.DeferStmt:
+		case *ast.CallExpr, *ast.StarExpr, *ast.CompositeLit, *ast.TypeAssertExpr,
+			*ast.FuncLit, *ast.FuncType,
+			*ast.AssignStmt, *ast.IncDecStmt, *ast.SendStmt, *ast.GoStmt, *ast.DeferStmt:
 			valid = false
 		case *ast.UnaryExpr:
 			if n.(*ast.UnaryExpr).Op == token.ARROW {

@@ -67,20 +67,37 @@ name of any golang interface in scope
 
 a valid golang expression with the following limitations:
 - identifiers must occur in the scope of the invocation
+- type expressions:
+  - any form of cast expression is prohibited
+  - any collection type or composite type appearing as an explicit type expression is prohibited
+    - prohibited collection types include everything possible, even strings and modeled vectors
+    - prohibited forms include named collection litersls and named composite literals
+  - any form of generic syntax is prohibited, whether it occurs in a type expression or elsewhere
+    - resolution will be elided during early analysis phases `meta lint` and `meta build`
+- indirection:
+  - any presence of function-typed constructs is implicitly prohibited
+    - explicit use of the `func` keyword, or direct reference to a statically declared function, is prohibited
+    - otherwise, analysis will not attempt to explicitly identify or reject function-typed elements
+      - for any such implicit use of function-typed syntax, semantics or values, accept these consequences:
+        - ambiguity with other prohibited constructs may result in analysis error
+        - analysis may produce invalid results where unsupported function-type constructs are implicitly used
 - no side effects or variable assignments are allowed
   - all function calls of any kind, along with panic, are prohibited
-  - conversions of the form `T(x)` are prohibited to avoid ambiguity
-- dereference with `*` is prohibited
-- every dot-dereferenced pointer must be proven non-nil,
-  otherwise analysis stops with an "unknown value flow" error
-- summary selector form `.{model}` is prohibited
-- an Abstract Collection Selector is resolved according to the global rule
-- every subscripted variable must be resolved to the same kind of collection
-  on all value flow paths, limited to base kinds { array, slice, map }, where:
+  - conversions of the form `T(x)` and `x.(T)` are prohibited to avoid ambiguity
+- pointers:
+  - dereference with `*` is prohibited
+  - every dot-dereferenced pointer must be proven non-nil, otherwise raise "unknown value flow" error
+    - non-nil evaluation will be elided during early analysis phases `meta lint` and `meta build`
+- selectors:
+  - summary selector form `.{model}` is prohibited
+  - an Abstract Collection Selector is resolved according to the global rule
+- every subscripted variable must be resolved to the same kind of collection on all value flow paths, limited
+  to base kinds { array, slice, map }, where:
   - array size and slice length may differ per value flow path
   - array/slice subscript(s) must resolve within bounds per path
   - missing map values resolve to the map value type's zero value
   - any resolution failure results in "unknown value flow"
+  - resolution will be elided during early analysis phases `meta lint` and `meta build`
 
 ### <go-variable> A golang variable declaration
 

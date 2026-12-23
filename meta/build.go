@@ -323,7 +323,7 @@ func loadBuildPackage(info packageInfo, exports map[string]string) (*buildPackag
 					if strings.HasPrefix(line, "*   (=)role:") {
 						roleLines = append(roleLines, p.fset.PositionFor(comment.Pos(), false).Line+i)
 					}
-					if strings.HasPrefix(line, "*   (+)state[") {
+					if strings.HasPrefix(line, "*   (+)state[") || strings.HasPrefix(line, "*   (+)state:") {
 						stateLines = append(stateLines, p.fset.PositionFor(comment.Pos(), false).Line+i)
 					}
 				}

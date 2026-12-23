@@ -35,9 +35,12 @@ func TestAnnotations(t *testing.T) {
 		{"element colon two spaces", "/* @-Item.Link():  */", "element"},
 		{"element multiline closing", "/* @-Item.Link() \n */", "element"},
 		{"element labels", "/* @-Item.Link#Step: call, predicate*/", "element"},
-		{"element state", "/* @-Set.Add#Step: call\n *   (?)pre-condition[T]: x != nil\n *   (+)state[set.N]: ∪ x\n */", "element"},
-		{"indexed state selector", "/* @-Set.Add#Step:\n *   (+)state[sets[index[0]].N]: ∪ x\n */", "element"},
-		{"state selector string bracket", "/* @-Set.Add#Step:\n *   (+)state[sets[\"]\"].N]: ∪ x\n */", "element"},
+		{"element state", "/* @-Set.Add#Step: call\n *   (?)pre-condition[T: (!)H]: x != nil\n *   (+)state: set.N ∪ x\n */", "element"},
+		{"indexed state selector", "/* @-Set.Add#Step:\n *   (+)state: sets[index[0]].N ∪ x\n */", "element"},
+		{"state selector string bracket", "/* @-Set.Add#Step:\n *   (+)state: sets[\"]\"].N ∪ x\n */", "element"},
+		{"state selector string operator", "/* @-Set.Add#Step:\n *   (+)state: sets[\" ∪ \"].N ∪ x\n */", "element"},
+		{"state multiplication", "/* @-Set.Add#Step:\n *   (+)state: set.N ∪ x * y\n */", "element"},
+		{"state unresolved generic syntax", "/* @-Set.Add#Step:\n *   (+)state: set.N ∪ f[A, B]\n */", "element"},
 		{"element inline alias", "/* @-F(): alias func F() int { return 1 } */", "element"},
 		{"data model", "/* @+Tree: data-model\n *   (=)binding: interval.Tree[*Span,int]\n */", "summary"},
 		{"constructor", "/* @+Tree: constructor\n *   (=)binding: pkg.NewTree\n *   (=)binding: initializer\n */", "summary"},
@@ -51,6 +54,7 @@ func TestAnnotations(t *testing.T) {
 		{"binding inline close", "/* @+Tree: constructor\n *   (=)binding: pkg.New() */", "summary"},
 		{"goal", "/* @^goal: TUS <=> {X, Y} */", "goal"},
 		{"goal unicode", "/* @^goal: α */", "goal"},
+		{"goal without closing space", "/* @^goal: G*/", "goal"},
 		{"summary newline close", "/* @+T: accessor \n */", "summary"},
 		{"projection in string", `/* @-F#X: alias x == ".{model}" */`, "element"},
 		{"inline multiline close", "/* @+T: accessor\n *   (?)pre-condition: x > 0 */", "summary"},
@@ -104,15 +108,24 @@ func TestInvalidAnnotations(t *testing.T) {
 		{"element id containing tab", "/* @-Function#return\tvalue */"},
 		{"element invalid label", "/* @-F#X: mystery*/"},
 		{"state malformed", "/* @-F#X:\n *   (+)state[S] ∪ x\n */"},
-		{"state unqualified", "/* @-F#X:\n *   (+)state[S]: ∪ x\n */"},
-		{"state selector call", "/* @-F#X:\n *   (+)state[f().S]: ∪ x\n */"},
-		{"state invalid operand", "/* @-F#X:\n *   (+)state[set.S]: ∪ x +\n */"},
-		{"state model call", "/* @-F#X:\n *   (+)state[set.S]: ∪ @M()\n */"},
-		{"state call", "/* @-F#X:\n *   (+)state[set.S]: ∪ f(x)\n */"},
-		{"state conversion", "/* @-F#X:\n *   (+)state[set.S]: ∪ T(x)\n */"},
-		{"state nested call", "/* @-F#X:\n *   (+)state[set.S]: ∪ x[f()]\n */"},
-		{"state assignment", "/* @-F#X:\n *   (+)state[set.S]: ∪ func() int { x = 1; return x }\n */"},
-		{"state projection", "/* @-F#X:\n *   (+)state[set.S]: ∪ x.{model}\n */"},
+		{"old state syntax", "/* @-F#X:\n *   (+)state[set.S]: ∪ x\n */"},
+		{"old induction atom", "/* @-F#X:\n *   (?)pre-condition[G]: true\n */"},
+		{"state invalid transition index", "/* @-F#X:\n *   (+)state[G: T.01]: set.S ∪ x\n */"},
+		{"state unary dereference", "/* @-F#X:\n *   (+)state: set.S ∪ *x\n */"},
+		{"state named composite literal", "/* @-F#X:\n *   (+)state: set.S ∪ Item{}\n */"},
+		{"state selector composite literal", "/* @-F#X:\n *   (+)state: sets[Key{}].S ∪ x\n */"},
+		{"state slice literal", "/* @-F#X:\n *   (+)state: set.S ∪ []*Item{x}\n */"},
+		{"state type assertion", "/* @-F#X:\n *   (+)state: set.S ∪ x.(*Item)\n */"},
+		{"state anonymous function", "/* @-F#X:\n *   (+)state: set.S ∪ func() bool { return true }\n */"},
+		{"state unqualified", "/* @-F#X:\n *   (+)state: S ∪ x\n */"},
+		{"state selector call", "/* @-F#X:\n *   (+)state: f().S ∪ x\n */"},
+		{"state invalid operand", "/* @-F#X:\n *   (+)state: set.S ∪ x +\n */"},
+		{"state model call", "/* @-F#X:\n *   (+)state: set.S ∪ @M()\n */"},
+		{"state call", "/* @-F#X:\n *   (+)state: set.S ∪ f(x)\n */"},
+		{"state conversion", "/* @-F#X:\n *   (+)state: set.S ∪ T(x)\n */"},
+		{"state nested call", "/* @-F#X:\n *   (+)state: set.S ∪ x[f()]\n */"},
+		{"state assignment", "/* @-F#X:\n *   (+)state: set.S ∪ func() int { x = 1; return x }\n */"},
+		{"state projection", "/* @-F#X:\n *   (+)state: set.S ∪ x.{model}\n */"},
 		{"model source call", "/* @-F#X: model{f() as New()} */"},
 		{"model selector constructor", "/* @-F#X: model{x as obj.New()} */"},
 		{"model noncall constructor", "/* @-F#X: model{x as New} */"},
@@ -141,13 +154,42 @@ func TestInvalidAnnotations(t *testing.T) {
 }
 
 func TestParsedDetails(t *testing.T) {
-	a, err := parseAnnotation("/* @-Set.Add#Step: call\n *   (?)pre-condition[G]: x != nil\n *   (+)state[set.N]: \\ x\n */")
+	a, err := parseAnnotation("/* @-Set.Add#Step: call\n *   (?)pre-condition[G: (!)H.0]: x != nil\n *   (+)state[G: T.1]: set.N \\ x\n */")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if a.Tag != "Set.Add#Step" || len(a.Invariants) != 1 || a.Invariants[0].Goal != "G" ||
-		len(a.States) != 1 || a.States[0].Collection != "set.N" || a.States[0].Operator != `\` || a.States[0].Operand != "x" {
+		!reflect.DeepEqual(a.Invariants[0].Atom, &inductionAtom{Mode: "(!)", Tag: "H", Index: "0"}) ||
+		len(a.States) != 1 || !reflect.DeepEqual(a.States[0].Transition, &stateTransition{Goal: "G", Tag: "T", Index: "1"}) ||
+		a.States[0].Collection != "set.N" || a.States[0].Operator != `\` || a.States[0].Operand != "x" {
 		t.Fatalf("incorrect parsed annotation: %+v", a)
+	}
+}
+
+func TestInductionSchemeSyntax(t *testing.T) {
+	valid := []string{
+		"(-)base: B => H",
+		"(+)transition: T[2]",
+		"(?)step step_1: all(H1, H2) => sequence(T.0, cases(T.1, U.0)) => all(C1, C2)",
+		"(!)frame: H <= C",
+	}
+	for _, rule := range valid {
+		if !validInductionRule(rule) {
+			t.Errorf("valid rule rejected: %q", rule)
+		}
+	}
+	for _, rule := range []string{
+		"(+)transition: T[0]", "(+)transition: T[01]", "(?)step x: H => T.01 => C",
+		"(?)step x: all() => T.0 => C", "(?)step x: H => sequence(T.0,T.1) => C",
+		"(?)step x: H => cases(T.0, sequence()) => C", "(!)frame: H => C",
+	} {
+		if validInductionRule(rule) {
+			t.Errorf("invalid rule accepted: %q", rule)
+		}
+	}
+	a, err := parseAnnotation("/* @^goal: G\n *   (-)base: B => H\n *   (+)transition: T[2]\n *   (?)step step_1: all(H1, H2) => sequence(T.0, cases(T.1, U.0)) => all(C1, C2)\n *   (!)frame: H <= C\n */")
+	if err != nil || !reflect.DeepEqual(a.Scheme, valid) {
+		t.Fatalf("scheme = %q, error = %v; want %q", a.Scheme, err, valid)
 	}
 }
 
