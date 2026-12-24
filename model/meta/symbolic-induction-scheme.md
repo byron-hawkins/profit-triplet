@@ -17,14 +17,15 @@ considered a failed attempt, despite lack of a refutation).
 
 For simplicity and precision, an induction goal is specified in the form of a statically defined golang
 function, denoted S.G for induction schema S. It takes one or more program variables as arguments and
-returns a `bool` with value `true` where it holds and `false` where it does not. A goal function must
-not call any functions other than golang built-ins, it must deterministically produce the same result
-given the same inputs (implying idempotence), and it must have no side effects.
+returns a `bool` with value `true` where it holds and `false` where it does not. A goal function (a) may
+only call functions defined within compile scope and golang built-ins, (b) must deterministically produce
+the same result given the same inputs (implying idempotence), and (c) must have no side effects.
 
 An induction schema S is composed of four components IC (for "Induction Component(s)"), each attached to
-one or more invariants expressed over a set of program variables at a code location. Loosely defined:
+one or more invariants expressed over a set of program variables S.VS at a code location. Loosely defined:
 - base (S.IC.B): a set of base case invariants
   - goal S.G must hold at each S.IC.B
+  - each b ∈ S.IC.B must establish an initial value for each `v ∈ S.VS`
   - each b ∈ S.IC.B must appear on exactly one source line b.SL
 - transition group (S.IC.T[]): set of subscripted, arbitrarily ordered sets of transition post-conditions
   - elements are referenced by tag in S.IC.S (following)
@@ -55,6 +56,7 @@ of the program CFG (for "Induction Footprint"). For brevity of notation:
   - either (a) D occurs on every path from N to E, or (b) N occurs on at least one path from D to E
   - every path from N to D (if any) must reach E before returning to either N or D
   - every path from D to N (if any) must reach E before returning to either N or D
+  - extended notation: dom(S.IC.z) for some induction component resolves to dom(S.IC.z.CE)
 Scope and validity of S depend on some global factors:
 - S.VS is implicitly defined by the variables appearing in S.IC.H and S.IC.C invariants
 - function S.G takes strictly the set S.VS as parameters, with order defined implicitly by example
@@ -86,14 +88,15 @@ An initial version of the induction scheme only allows a limited subset of the s
     - where S.IC.T.SL modifies some `v ∈ S.VS`, it must be shown at `S.IC.C` that:
       - no source line L other than S.IC.T.SL could have modified `v`
       - at S.IC.C the new value of `v` is again valid in S.G
-  - any control flow path from S.IC.H back to S.IC.H not passing through each transition of S.IC.S is
-    itself a cause for refutation on the basis of invalid induction scheme
+  - if any path can reach from S.IC.H either to S.IC.C or back to S.IC.H, and can skip `T ∈ S.IC.T[]`,
+    then the induction scheme is invalid due to incomplete path coverage
 - only one S.IC.F is allowed
   - on every path from S.IC.S through S.IC.F back to S.IC.H, goal S.G must continuously hold; or more
     specifically, no modification of any `v ∈ S.VS` is permitted
   - control flow endpoints of S.IC.F are defined by the <induction-frame> (S.IC.C and S.IC.H)
 - error paths are not considered part of normal program control flow
-  - if at any control flow point, analysis cannot prove error-free execution, induction is refuted
+  - if analysis can prove that an error arises at any CFG node, induction is refuted
+  - if at any CFG node, analysis cannot rule out an error condition, induction is at best undecided
 - successful induction proves that S.G holds at S.IC.B and every reachable S.IC.H and S.IC.C
 
 
