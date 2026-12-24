@@ -61,7 +61,7 @@ any valid single-line golang reference to an existing type, (i.e., defined elsew
 
 name of any golang interface in scope
 
-### <go-expression> A golang expression
+### <go-value-selector> A golang expression
 
 **Grammar Locator:**
 

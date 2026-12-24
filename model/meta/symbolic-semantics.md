@@ -363,8 +363,8 @@ vector order and multiplicity are preserved when forming its operand sequence.
 
 **Semantics**
 
-Identical to <go-expression>, additionally requiring, as its final dot-delimited term, the name of an abstract
-collection associated with the resolved type of the complete preceding expression stem.
+Identical to <go-value-selector>, additionally requiring, as its final dot-delimited term, the name of an
+abstract collection associated with the resolved type of the complete preceding expression stem.
 
 ### <induction-atom-tag> identify an atom of an induction step
 

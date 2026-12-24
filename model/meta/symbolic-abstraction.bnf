@@ -103,7 +103,7 @@
 <state> ::= <newline> "  " <mode-progress> "state" <maybe-state-transition> ": " <state-change-expression>
 <maybe-state-transition> ::= <state-transition> | ""
 <state-transition> ::= "[" <induction-goal-tag> ": " <induction-transition-tag> "." <index-literal> "]"
-<state-change-expression> ::= <abstract-collection-selector> " " <state-operator> " " <go-expression>
+<state-change-expression> ::= <abstract-collection-selector> " " <state-operator> " " <go-value-selector>
 <state-operator> ::= "∪" | "∩" | "\\"
 
 <mode-initial> ::= "(-)"
@@ -125,7 +125,7 @@
 <go>
 <go-type>
 <go-interface>
-<go-expression>
+<go-value-selector>
 <go-variable>
 <go-line-variable>
 <scope-qualified-function>
@@ -155,13 +155,13 @@
 <induction-atom-tag>
 
 (* TODO:
-   - may at some point prefer proper BNF for <go-expression>:
+   - may at some point prefer proper BNF for <go-value-selector>:
       <access-path> ::= <identifier> | <access-path> "." <identifier>
      otherwise it can allow expandable sub-expressions which are highly undesirable
    - also may want an <abstract-interface> at some point
    - may want this later:
      <maybe-model-list> ::= <model-list> | ""
      <model-list> ::= <newline> <inline-model> | <newline> <inline-model> <model-list>
-     <inline-model> ::= "model{" <go-expression> " as " <summary-invocation> "}"
+     <inline-model> ::= "model{" <go-value-selector> " as " <summary-invocation> "}"
 *)
 
