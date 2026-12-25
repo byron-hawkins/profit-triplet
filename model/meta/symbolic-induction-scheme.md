@@ -66,7 +66,7 @@ S.GS (for "Goal Scope") accessed by the definition of goal S.G. Components can b
     - each h ∈ S.C.S.H must appear on exactly one source line h.SL
   - conclusion (S.C.S.C): set of source lines introducing a proof obligation, that S.G again holds after
     any possible path through the transition structure of the containing S.C.S
-    - each c ∈ S.C.S.C must declare a pre-condition that simply invokes S.G(S.GS...)
+    - each c ∈ S.C.S.C must declare a pre-condition that simply invokes S.G(S.GP...)
     - each c ∈ S.C.S.C must appear on exactly one source line c.SL
 - frame (S.C.F): set of claims that S.G holds across control flow from some (S.C.S.C) to some (S.C.S.H)
 
@@ -86,7 +86,7 @@ control flow footprint S.GF containing any CFG subgraphs relevant to the goal. F
 Scope and validity of S depend on some global factors:
 - A step from an S.C.S.H H to an S.C.S.C C introduces a proof obligation, that goal S.G be established
   on the basis of transitions from H to C (i.e., that S.G again holds at C)
-- S.C.{B,T[],S.{H,T,C},F} correlate to elements of the <induction-scheme> by <induction-atom-tag>
+- S.C.{B,T[],S.{H,T,C}} correlate to elements of the <induction-scheme> by <induction-atom-tag>
   - a common <induction-goal-tag> identifies the <induction-scheme> pertaining to any S.C.{B,H,T[],C}
   - only for S.C.S.T[], that <induction-atom-tag> is qualified by an <index-literal> into S.C.T[]
     - analysis error is raised for an <index-literal> beyond the declared transition group length
@@ -98,12 +98,12 @@ simpler form of single-step induction having additional constraints.
 An initial version of the induction scheme only allows a limited subset of the scheme sub-grammar:
 - S.C.B is a singleton set
   - [VT.base-pin] S.C.B.CE ∈ dom(S.C.S.H)
-  - an initial value must be established for each elements of goal scope `e ∈ S.GS`
+  - [VT.base-zero] an initial value must be established for each elements of goal scope `e ∈ S.GS`
     - excludes any `v.e ∈ S.GS` where no instances of `v` exist in the base state
 - S.C.S is a singleton set
   - its sole member must be composed of a single transition sequence S.C.S.sequence
-  - for S.C.S.T[i] a post-condition, it must establish constraints S.C.S.T[i].C on its .SL that limit
-    changes in S.GS to a value subset that remain valid for S.G at the expected S.C.S.C
+  - [VT.transit] for S.C.S.T[i] a post-condition, it must establish constraints S.C.S.T[i].C on its .SL
+    that limit changes in S.GS to a value subset that remain valid for S.G at the expected S.C.S.C
     - any variables `v'` appearing in S.TC.T[i].SL but not in C have no role in S.TC.T[i]
   - for S.C.S.T[i] a state transition, its operation implies its constraint S.C.S.T[i].C
   - [VT.tight] a conjunction of constraints S.C.S.T[*].C should only admit values of S.GS valid for S.G
