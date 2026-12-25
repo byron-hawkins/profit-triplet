@@ -531,8 +531,9 @@ func parseState(text string) (state, bool) {
 			return state{}, false
 		}
 		goal, ref, ok := strings.Cut(body[1:end], ": ")
+		ref, hasMode := strings.CutPrefix(ref, "(+)")
 		tag, index, valid := transitionReference(ref)
-		if !ok || !identifier(goal) || !valid {
+		if !ok || !identifier(goal) || !hasMode || !valid {
 			return state{}, false
 		}
 		transition = &stateTransition{Goal: goal, Tag: tag, Index: index}

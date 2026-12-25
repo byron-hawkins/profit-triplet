@@ -110,7 +110,10 @@ func TestInvalidAnnotations(t *testing.T) {
 		{"state malformed", "/* @-F#X:\n *   (+)state[S] ∪ x\n */"},
 		{"old state syntax", "/* @-F#X:\n *   (+)state[set.S]: ∪ x\n */"},
 		{"old induction atom", "/* @-F#X:\n *   (?)pre-condition[G]: true\n */"},
-		{"state invalid transition index", "/* @-F#X:\n *   (+)state[G: T.01]: set.S ∪ x\n */"},
+		{"state missing transition mode", "/* @-F#X:\n *   (+)state[G: T.0]: set.S ∪ x\n */"},
+		{"state wrong transition mode", "/* @-F#X:\n *   (+)state[G: (?)T.0]: set.S ∪ x\n */"},
+		{"state missing transition index", "/* @-F#X:\n *   (+)state[G: (+)T]: set.S ∪ x\n */"},
+		{"state invalid transition index", "/* @-F#X:\n *   (+)state[G: (+)T.01]: set.S ∪ x\n */"},
 		{"state unary dereference", "/* @-F#X:\n *   (+)state: set.S ∪ *x\n */"},
 		{"state named composite literal", "/* @-F#X:\n *   (+)state: set.S ∪ Item{}\n */"},
 		{"state selector composite literal", "/* @-F#X:\n *   (+)state: sets[Key{}].S ∪ x\n */"},
@@ -154,7 +157,7 @@ func TestInvalidAnnotations(t *testing.T) {
 }
 
 func TestParsedDetails(t *testing.T) {
-	a, err := parseAnnotation("/* @-Set.Add#Step: call\n *   (?)pre-condition[G: (!)H.0]: x != nil\n *   (+)state[G: T.1]: set.N \\ x\n */")
+	a, err := parseAnnotation("/* @-Set.Add#Step: call\n *   (?)pre-condition[G: (!)H.0]: x != nil\n *   (+)state[G: (+)T.1]: set.N \\ x\n */")
 	if err != nil {
 		t.Fatal(err)
 	}

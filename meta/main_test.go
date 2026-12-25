@@ -149,7 +149,7 @@ func TestRunPackageDiscoveryAndJSON(t *testing.T) {
 	dir := t.TempDir()
 	for name, content := range map[string]string{
 		"go.mod":         "module example.test/sample\n\ngo 1.25.0\n",
-		"sample.go":      "package sample\n/* @== roles: &Node {ready,done} */\n\n/* @={N int} */\ntype Node int\n/* @^goal: TUS\n *   (-)base: B => H\n *   (+)transition: T[1]\n */\nfunc F() {}\n/* @+Node: constructor\n *   (=)binding: initializer\n */\nfunc New() int { return 0 }\n/* @-F#X:\n *   (=)role: &x as *Node becomes ready\n *   (?)pre-condition[TUS: (!)H.0]: x != nil\n *   (+)state[TUS: T.0]: x.N ∪ x\n */\nvar x *Node /* @= read {ready}, write {done} */\n",
+		"sample.go":      "package sample\n/* @== roles: &Node {ready,done} */\n\n/* @={N int} */\ntype Node int\n/* @^goal: TUS\n *   (-)base: B => H\n *   (+)transition: T[1]\n */\nfunc F() {}\n/* @+Node: constructor\n *   (=)binding: initializer\n */\nfunc New() int { return 0 }\n/* @-F#X:\n *   (=)role: &x as *Node becomes ready\n *   (?)pre-condition[TUS: (!)H.0]: x != nil\n *   (+)state[TUS: (+)T.0]: x.N ∪ x\n */\nvar x *Node /* @= read {ready}, write {done} */\n",
 		"sample_test.go": "package sample\n/* @-F() */\nfunc F() {}\n",
 	} {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0600); err != nil {

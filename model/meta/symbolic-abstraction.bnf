@@ -102,7 +102,7 @@
 <state-list> ::= <state> | <state> <state-list>
 <state> ::= <newline> "  " <mode-progress> "state" <maybe-state-transition> ": " <state-change-expression>
 <maybe-state-transition> ::= <state-transition> | ""
-<state-transition> ::= "[" <induction-goal-tag> ": " <induction-transition-tag> "." <index-literal> "]"
+<state-transition> ::= "[" <induction-goal-tag> ": " <mode-progress> <induction-transition-tag> "." <index-literal> "]"
 <state-change-expression> ::= <abstract-collection-selector> " " <state-operator> " " <go-value-selector>
 <state-operator> ::= "∪" | "∩" | "\\"
 

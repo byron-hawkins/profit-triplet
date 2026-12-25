@@ -3,6 +3,7 @@ package dag
 import (
  "slices"
  "math"
+ "iter"
  "github.com/rdleal/intervalst/interval"
 
 	"demo/profit-triplet/pkg/util"
@@ -10,8 +11,8 @@ import (
 
 /* artificial null use of import */ var _ *interval.SearchTree[*Span,int]
 
-func NodeIdComparator(a, b *Node) int {
-  return a.index - b.index
+func NodeIdComparator[E Indexed](a, b E) int {
+  return a.id() - b.id()
 }
 
 type Indexed interface {
@@ -102,14 +103,21 @@ func (ss *SpanSet) Delete(a, b int) {
   })
 }
 
+  // (import) "sort"
+  // ----
+  // var list []E
+  // slices.AppendSeq(list, s)
+  // sort.Slice(list, func(i, j int) bool { return list[i].id() > list[j].id() })
+  // for i, e := range list {
+
 /* @^goal: ICS
  *   (-)base: B => H
  *   (+)transition: T[2]
  *   (?)step increment: H => sequence(T.0, T.1) => C
  *   (!)frame: H <= C
  */
-func IsCompleteSequence[E Indexed](length int, list []E) bool {
-  for i, e := range list {
+func IsCompleteSequence[E Indexed](length int, list iter.Seq[E]) bool {
+  for i, e := range slices.SortedFunc(list, NodeIdComparator[E]) {
     if i != e.id() { return false }
     length--
   }

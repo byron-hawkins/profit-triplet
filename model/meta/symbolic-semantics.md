@@ -248,12 +248,12 @@ assertion. Verification is performed in two steps:
 
 **Semantics**
 
-An element annotation directly attached to a Go `return` statement must not contain a postcondition. A
-postcondition on a return statement is a specification error; report it and fail evaluation. This does not
-prohibit function-level postconditions or loop-head postconditions on an exit caused by a return.
+An element annotation directly attached to a Go `return` statement must not contain a post-condition. A
+post-condition on a return statement is a specification error; report it and fail evaluation. This does not
+prohibit function-level post-conditions or loop-head post-conditions on an exit caused by a return.
 
-For an annotation labeled `loophead`, evaluate its preconditions once per loop execution, before entering the
-loop, not again on each iteration. Evaluate its postconditions once at each loop exit, including an exit without
+For an annotation labeled `loophead`, evaluate its pre-conditions once per loop execution, before entering the
+loop, not again on each iteration. Evaluate its post-conditions once at each loop exit, including an exit without
 executing the body and exits via `break`, `return`, or panic. A `continue` that remains within the loop is not an
 exit. A loop that does not exit has no exit evaluation.
 

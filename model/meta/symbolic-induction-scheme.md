@@ -27,9 +27,12 @@ one or more invariants expressed over a set of program variables S.VS at a code 
   - goal S.G must hold at each S.IC.B
   - each b ∈ S.IC.B must establish an initial value for each `v ∈ S.VS`
   - each b ∈ S.IC.B must appear on exactly one source line b.SL
-- transition group (S.IC.T[]): set of subscripted, arbitrarily ordered sets of transition post-conditions
+- transition group (S.IC.T[]): set of subscripted, arbitrarily ordered sets of transition events
   - elements are referenced by tag in S.IC.S (following)
-  - each post-condition establishes a verifiable relationship between prior and current state
+  - each event represents a state change over program variables `V` and defines for each `v ∈ V` a set
+    of constraints under which the new state remains valid for S.G at the expected S.IC.C
+    - for a post-condition event, the invariant explicitly constrains each `v ∈ V`
+    - for a state event, the update operation itself serves as an absolute constraint
   - for each T[] ∈ S.IC.T[], each T[i] must appear on exactly one source line T[i].SL
 - step (S.IC.S): set of spans all evaluated (non-error) control flow paths that start at a specified
   hypothesis S.IC.H, pass through a structured progression of S.IC.T[] and reach a conclusion S.IC.C
@@ -52,6 +55,7 @@ of the program CFG (for "Induction Footprint"). For brevity of notation:
 - S.IC.z.SL: the source code line top-annotated by S.IC.v
 - S.IC.z.CF: the sequence of CFG nodes corresponding to S.IC.z.SL
   - S.IC.z.CE: first of S.IC.z.CF
+  - invariant timing is independently defined by symbolic-semantics.md:<element-annotation>
 - dom(E): the set of program CFG nodes D where, for any path from another node N to E:
   - either (a) D occurs on every path from N to E, or (b) N occurs on at least one path from D to E
   - every path from N to D (if any) must reach E before returning to either N or D
@@ -72,31 +76,37 @@ simpler form of single-step induction having additional constraints.
 
 An initial version of the induction scheme only allows a limited subset of the scheme sub-grammar:
 - only one S.IC.B is allowed
-  - S.IC.B.CF ∈ dom(S.IC.H)
+  - S.IC.B.CE ∈ dom(S.IC.H)
   - S.IC.B.VS == S.VS: its invariant must establish an initial value for each induction scope variable
 - only one S.IC.H is allowed
-  - S.IC.H.CF ∈ dom(S.IC.S.begin)
-  - S.IC.H.CF ∈ dom(S.IC.C)
-- only one S.IC.S is allowed, and it must be composed of a single transition sequence
-  - each member `v ∈ S.VS` may be addressed by the invariant of at most one S.IC.T[i] ∈ S.IC.S
-    - for each such `v`, the post-condition at S.IC.T[i] must establish the relationship of `v`to
-      program state prior to S.IC.T[i].SL
-      - any other variables `v'` appearing in S.TC.T[i].SL have no role in the named transition
+  - S.IC.H.CE ∈ dom(S.IC.S.begin)
+  - S.IC.H.CE ∈ dom(S.IC.C)
+- only one S.IC.S is allowed, and it must be composed of a single transition sequence S.IC.S.sequence
+  - each member `v ∈ S.VS` may be addressed by at most one S.IC.T[i] ∈ S.IC.S
+    - for S.IC.T[i] a post-condition, it must establish constraints C on S.IC.T[i].SL that limit possible
+      new `v` values to a subset that remain valid for S.G at the expected S.IC.C
+      - any variables `v'` appearing in S.TC.T[i].SL but not in C have no role in S.TC.T[i]
+    - for S.IC.T[i] a state transition on abstract collection C, it implies `C ∈ S.VS`
     - where no S.IC.T.SL modifies some `v ∈ S.VS`, it must be shown at `S.IC.C` that:
       - no source line L outside of S.IC.S could have modified `v`
       - at S.IC.C the held value of `v` remains valid in S.G
     - where S.IC.T.SL modifies some `v ∈ S.VS`, it must be shown at `S.IC.C` that:
       - no source line L other than S.IC.T.SL could have modified `v`
       - at S.IC.C the new value of `v` is again valid in S.G
-  - if any path can reach from S.IC.H either to S.IC.C or back to S.IC.H, and can skip `T ∈ S.IC.T[]`,
-    then the induction scheme is invalid due to incomplete path coverage
+  - if any path from S.IC.H can reach either S.IC.C or itself without traversing S.IC.S.sequence in order,
+    then the transition model is incompatible with the program, and the induction scheme is invalid
 - only one S.IC.F is allowed
   - on every path from S.IC.S through S.IC.F back to S.IC.H, goal S.G must continuously hold; or more
     specifically, no modification of any `v ∈ S.VS` is permitted
   - control flow endpoints of S.IC.F are defined by the <induction-frame> (S.IC.C and S.IC.H)
-- error paths are not considered part of normal program control flow
-  - if analysis can prove that an error arises at any CFG node, induction is refuted
-  - if at any CFG node, analysis cannot rule out an error condition, induction is at best undecided
+- control flow enters calls to functions within compile scope, and recursion is not (yet) allowed
+- global program entry point GE is unique and deterministic
+  - GE ∈ dom(S.IC.B)
+  - only one execution thread is permitted within the scope of induction
+    - results are not guaranteed to hold where multiple threads may run concurrently
+- error paths are excluded from induction and preclude its success; for all CFG nodes N reachable from GE:
+  - if analysis can prove that an error arises at N, induction is refuted
+  - if analysis cannot rule out an error condition at N, induction is at best undecided
 - successful induction proves that S.G holds at S.IC.B and every reachable S.IC.H and S.IC.C
 
 
@@ -116,9 +126,4 @@ Notes, not for specification or evaluation purposes:
 8. Program-path coverage and applicability at goal sites.
 9. Discovery and use of other analysis results as evidence.
 10. Scheme validity, proof outcomes, and failure conditions.
-
-----
-
-- **Bindings:** Specify how grammar tags and transition indices connect the single base, hypothesis, step, and frame
-                to their annotations.
 

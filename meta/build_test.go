@@ -430,7 +430,7 @@ func Complete() bool { return true }
 func (set *Set) AddOne(node *Node) {
  /* @-Set.AddOne():
   *   (?)pre-condition[Complete: (!)H]: func() bool { return node != nil }
-  *   (+)state[Complete: T.0]: set.N ∪ node
+  *   (+)state[Complete: (+)T.0]: set.N ∪ node
   */
 	_ = node
 }
@@ -519,7 +519,7 @@ type Set struct{}
 
 func (set *Set) Add(value string) {
  /* @-Set.Add():
-  *   (+)state[G: T.0]: set.N ∪ value
+  *   (+)state[G: (+)T.0]: set.N ∪ value
   */
 	_ = value
 }

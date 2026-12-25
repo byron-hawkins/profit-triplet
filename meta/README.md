@@ -73,7 +73,8 @@ their source order. Each transition records its `verb` (`is` or `becomes`)
 and optional `type_condition`. A state's `collection` contains its full
 qualified selector. Goal `scheme` entries preserve syntactically checked
 induction rules as text; tagged conditions record their `atom`, and tagged
-state updates record their `transition`. Neither command interprets schemes
+state updates such as `(+)state[G: (+)T.0]` record their `transition`.
+Neither command interprets schemes
 or verifies proofs. The format does not contain Go ASTs or resolved symbols.
 
 This is a syntax-only implementation of the annotation forms described in

@@ -5,10 +5,13 @@ import (
  "strings"
  "slices"
  "math"
+ "maps"
  "github.com/rdleal/intervalst/interval"
 
 	"demo/profit-triplet/pkg/util"
 )
+
+/* artificial null use of import */ var _ = maps.All[map[int]int]
 
 const MaxPrice = 10000
 
@@ -122,6 +125,8 @@ func (set *PriceSpanSet) contains(span *Span) bool {
 func compare (a, b int) int { return a - b }
 func compare_items[I Item] (a, b I) int { if a.Span().Price == b.Span().Price { return a.Span().Bound - b.Span().Bound } else { return a.Span().Price - b.Span().Price; } }
 
+// TODO: fresh needs an access annotation because &PriceSpanSet has roles
+
 /* @-NewPriceSpanSet() */
 func NewPriceSpanSet() (*PriceSpanSet) {
   /* @-NewPriceSpanSet#Construct:
@@ -144,7 +149,7 @@ func (set *PriceSpanSet) newNode(margin int) (*Node) {
   /* @-newNode#Construct:
    *   (?)post-condition: node.Margin == margin && node.Best == [3]int{ margin, 0, 0 } && len(node.in) == 0 && len(node.out) == 0
    *   (=)role: node becomes active
-   *   (+)state[ICS: T.0]: set.N ∪ node
+   *   (+)state[ICS: (+)T.0]: set.N ∪ node
    */
   node := &Node {
 		set.ItemIndex,
@@ -153,8 +158,8 @@ func (set *PriceSpanSet) newNode(margin int) (*Node) {
 		make([]Item, 0),
 		make([]Item, 0),
 	}
-  /* @-newNode#IncrementIndex:
-   *   (?)post-condition[ICS: (+)T.1]: set.ItemIndex == (node.index + 1)
+  /* @-newNode#nextIndex:
+   *   (?)post-condition[ICS: (+)T.1]: set.ItemIndex == (Indexed(node).id() + 1) && set.ItemIndex == len(set.N)
    *   (=)role: set becomes expanding
    */
   set.ItemIndex++
@@ -318,7 +323,7 @@ func (set *PriceSpanSet) GraphWalk(input []util.Input) {
 }
 
 /* @-PriceSpanSet.graphStep():
- *   (!)pre-condition[ICS: (!)H]: IsCompleteSequence(set.ItemIndex, set.N.sequence(NodeIdComparator))
+ *   (!)pre-condition[ICS: (!)H]: IsCompleteSequence(set.ItemIndex, maps.Keys(set.N))
  *   (?)pre-condition: DirectedMonotonicGraph(set.roots)
  *   (=)role: set is input
  */
@@ -357,7 +362,7 @@ func (set *PriceSpanSet) graphStep(input *util.Input) {
   // - only if it simplifies roles and other analysis
 
   /* @-PriceSpanSet.graphStep#CheckMatches:
-   *   (?)pre-condition[ICS: (?)C]: IsCompleteSequence(set.ItemIndex, set.N.sequence(NodeIdComparator))
+   *   (?)pre-condition[ICS: (?)C]: IsCompleteSequence(set.ItemIndex, maps.Keys(set.N))
    *   (?)pre-condition: MinimalPriceCompatibleIntersection(set.tree.{model}, matches, item)
    *   (=)role: set is input
    *   (=)role: item as *Twin is twinned
