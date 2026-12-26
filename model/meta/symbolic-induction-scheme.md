@@ -1,3 +1,6 @@
+(* symbol table:
+   • using Є as ∈
+ *)
 
 # Symbolic induction scheme
 
@@ -110,6 +113,9 @@ Scope and validity of S depend on some global factors:
   - each element S.C.{B,T[],S.{H,C}} appearing in a goal annotation, including all transitions in each
     S.C.T[], must be referenced exactly once from an <element-annotation> (as an invariant or a state)
     - any ambiguity in binding of S.C members yields analysis error
+  - for an <induction-atom> or <state-transition> having goal tag G and atom tag A:
+    - if no <goal-annotation> with tag G is found, raise analysis error
+    - if <goal-annotation> with tag G declares no atom with tag A, raise analysis error
 Semantics for this general induction schema S are incomplete, and will only be fully specified for a
 simpler form of single-step induction having additional constraints.
 

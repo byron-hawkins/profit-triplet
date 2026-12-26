@@ -51,10 +51,16 @@
 <induction-hypothesis-list> ::= <induction-hypothesis-tag> | <induction-hypothesis-tag> ", " <induction-hypothesis-list>
 <induction-conclusion> ::= <induction-conclusion-tag> | "all(" <induction-conclusion-list> ")"
 <induction-conclusion-list> ::= <induction-conclusion-tag> | <induction-conclusion-tag> ", " <induction-conclusion-list>
-<induction-transition> ::= <induction-transition-tag> "." <index-literal> |
-                           <induction-transition-aggregation> "(" <induction-transition-list> ")"
-<induction-transition-aggregation> ::= "sequence" | "cases"
+<induction-transition> ::= <induction-transition-atom> | <induction-sequence> | <induction-cases>
+<induction-sequence> ::= "sequence(" <induction-maybe-cases> ", " <induction-sequence-list> ")"
+<induction-cases> ::= "cases(" <induction-maybe-sequence> ", " <induction-cases-list> ")"
+<induction-sequence-list> ::= <induction-maybe-cases> | <induction-maybe-cases> ", " <induction-sequence-list>
+<induction-cases-list> ::= <induction-maybe-sequence> | <induction-maybe-sequence> ", " <induction-cases-list>
+<induction-maybe-sequence> ::= <induction-transition-atom> | <induction-transition-skip> | <induction-sequence>
+<induction-maybe-cases> ::= <induction-transition-atom> | <induction-cases>
 <induction-transition-list> ::= <induction-transition> | <induction-transition> ", " <induction-transition-list>
+<induction-transition-atom> ::= <induction-transition-tag> "." <index-literal>
+<induction-transition-skip> ::= "skip"
 <induction-substantiation> ::= " => "
 <induction-preservation> ::= " <= "
 <induction-transition-arity> ::= <positive-integer>

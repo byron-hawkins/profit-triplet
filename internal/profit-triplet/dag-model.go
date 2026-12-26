@@ -133,6 +133,27 @@ func IsCompleteSequence(length int, nodes NodeSet) bool {
   return true
 }
 
+/* @^goal: SoT
+ *   (-)base: B => H
+ *   (+)transition: T[2]
+ *   (?)step increment: H => sequence(T.0, T.1) => C
+ *   (!)frame: H <= C
+ */
+func SpanOrTwin(length int, nodes NodeSet, spans NodeSet, twins NodeSet) bool {
+  if length != len(nodes) { return false }
+  if (len(spans) + len(twins)) != length { return false }
+  sequence := make([]bool, length)
+  for s, _ := range spans {
+    if s == nil || s.index < 0 || s.index >= length || sequence[s.index] { return false }
+    sequence[s.index] = true
+  }
+  for t, _ := range twins {
+    if t == nil || t.index < 0 || t.index >= length || sequence[t.index] { return false }
+    sequence[t.index] = true
+  }
+  return true
+}
+
 /* @^goal: TUS */
 func TreeUniqueSpans(ss *SpanSet) (bool) {
   for i, left := range ss.set {
