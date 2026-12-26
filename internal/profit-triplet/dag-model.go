@@ -3,7 +3,6 @@ package dag
 import (
  "slices"
  "math"
- "iter"
  "github.com/rdleal/intervalst/interval"
 
 	"demo/profit-triplet/pkg/util"
@@ -11,12 +10,11 @@ import (
 
 /* artificial null use of import */ var _ *interval.SearchTree[*Span,int]
 
-func NodeIdComparator[E Indexed](a, b E) int {
-  return a.id() - b.id()
-}
-
 type Indexed interface {
   id() int
+}
+func NodeIdComparator[E Indexed](a, b E) int {
+  return a.id() - b.id()
 }
 
 /* @== roles: &PriceSpanSet {singular} */
@@ -103,12 +101,21 @@ func (ss *SpanSet) Delete(a, b int) {
   })
 }
 
-  // (import) "sort"
+type NodeSet = map[*Node]struct{}
+
+  // (import) "sort"; "iter"
   // ----
   // var list []E
   // slices.AppendSeq(list, s)
   // sort.Slice(list, func(i, j int) bool { return list[i].id() > list[j].id() })
   // for i, e := range list {
+// func IsCompleteSequence[E Indexed](length int, list iter.Seq[E]) bool {
+//   for i, e := range slices.SortedFunc(list, NodeIdComparator[E]) {
+//     if i != e.id() { return false }
+//     length--
+//   }
+//   return length == 0
+// }
 
 /* @^goal: ICS
  *   (-)base: B => H
@@ -116,12 +123,14 @@ func (ss *SpanSet) Delete(a, b int) {
  *   (?)step increment: H => sequence(T.0, T.1) => C
  *   (!)frame: H <= C
  */
-func IsCompleteSequence[E Indexed](length int, list iter.Seq[E]) bool {
-  for i, e := range slices.SortedFunc(list, NodeIdComparator[E]) {
-    if i != e.id() { return false }
-    length--
+func IsCompleteSequence(length int, nodes NodeSet) bool {
+  if length != len(nodes) { return false }
+  sequence := make([]bool, length)
+  for node, _ := range nodes {
+    if node == nil || node.index < 0 || node.index >= length || sequence[node.index] { return false }
+    sequence[node.index] = true
   }
-  return length == 0
+  return true
 }
 
 /* @^goal: TUS */

@@ -20,6 +20,10 @@ function, denoted S.G for induction schema S. It takes one or more program varia
 returns a `bool` with value `true` where it holds and `false` where it does not. A goal function (a) may
 only call functions defined within compile scope and golang built-ins, (b) must deterministically produce
 the same result given the same inputs (implying idempotence), and (c) must have no side effects.
+- where violations to constraints on goal functions lead to failure or uncertainty in automated anlysis
+  such as scheme validation and verification, raise analysis error
+- where automated anlysis detects constraint violations, raise analysis error
+  - detection tasks should be limited to cases requiring minimal effort that yield certain evidence
 
 ## Semantics and validation
 
@@ -40,34 +44,38 @@ a sound and complete proof evaluation.
 
 ### General scheme
 
-An induction schema S is composed of a goal S.G and four components IC (for "Induction Component(s)"),
+An induction schema S is composed of a goal S.G and four components S.C (for "Induction Component(s)"),
 each attached to one or more invariants expressed over program state. Since invariants contribute facts
 in the effort to substantiate S.G, a boolean expression of an invariant focuses mainly on program state
-S.GS (for "Goal Scope") accessed by the definition of goal S.G. Components can be loosely defined as:
+accessed by S.G. Specifically:
+- goal parameters S.GP are declared by S.G and supplied by invocations occurring within S.C invariants
+- goal scope S.GS spans program state that is (a) accessed by S.G, and (b) reachable through S.GP
+  - for `x` not reachable from S.GP, where `y` is reachable from both: `y Є S.GS` but `x ∉ S.GS`
+Components S.C can be loosely defined as:
 - base (S.C.B): a set of base case invariants
   - [VT.base] goal S.G must hold at each S.C.B
-  - [VT.base-vs] each b ∈ S.C.B must establish an initial value for each `e ∈ S.GS`
-  - each b ∈ S.C.B must appear on exactly one source line b.SL
+  - [VT.base-vs] each b Є S.C.B must establish an initial value for each `e Є S.GS`
+  - each b Є S.C.B must appear on exactly one source line b.SL
 - transition group (S.C.T[]): set of subscripted, arbitrarily ordered sets of transition events
   - each such group declares a length for the array; references must specify a zero-based index
   - elements are referenced by tag in S.C.S (following)
-  - each event represents a state change over program variables `V` and defines for each `v ∈ V` a set
+  - each event represents a state change over program variables `V` and defines for each `v Є V` a set
     of constraints under which the new state remains valid for S.G at the expected S.C.S.C
-    - for a post-condition event, the invariant explicitly constrains each `v ∈ V`
+    - for a post-condition event, the invariant explicitly constrains each `v Є V`
     - for a state event, the update operation itself serves as an absolute constraint
-  - for each T[] ∈ S.C.T[], each T[i] must appear on exactly one source line T[i].SL
+  - for each T[] Є S.C.T[], each T[i] must appear on exactly one source line T[i].SL
 - step (S.C.S): set of spans all evaluated (non-error) control flow paths that start at a specified
   hypothesis S.C.S.H, pass through a structured progression of S.C.S.T[] and reach a conclusion S.C.S.C
-  - begin (S.C.S.begin): any initial transition T ∈ S.C.S.T[]
-  - end (S.C.S.end): any final transition T ∈ S.C.S.T[]
+  - begin (S.C.S.begin): any initial transition T Є S.C.S.T[]
+  - end (S.C.S.end): any final transition T Є S.C.S.T[]
   - hypothesis (S.C.S.H): set of source lines introducing a proof obligation, that S.G still holds
-    after any reaching S.C.B or S.C.S.C (because no `e ∈ S.GS` has changed since that event)
-    - each h ∈ S.C.S.H must declare a pre-condition that simply invokes S.G(S.GP...)
-    - each h ∈ S.C.S.H must appear on exactly one source line h.SL
+    after any reaching S.C.B or S.C.S.C (because no `e Є S.GS` has changed since that event)
+    - each h Є S.C.S.H must declare a pre-condition that simply invokes S.G(S.GP...)
+    - each h Є S.C.S.H must appear on exactly one source line h.SL
   - conclusion (S.C.S.C): set of source lines introducing a proof obligation, that S.G again holds after
     any possible path through the transition structure of the containing S.C.S
-    - each c ∈ S.C.S.C must declare a pre-condition that simply invokes S.G(S.GP...)
-    - each c ∈ S.C.S.C must appear on exactly one source line c.SL
+    - each c Є S.C.S.C must declare a pre-condition that simply invokes S.G(S.GP...)
+    - each c Є S.C.S.C must appear on exactly one source line c.SL
 - frame (S.C.F): set of claims that S.G holds across control flow from some (S.C.S.C) to some (S.C.S.H)
 
 Concrete definition of a scheme has two main parts: goal scope S.GS, a subset of program state, and a
@@ -88,8 +96,20 @@ Scope and validity of S depend on some global factors:
   on the basis of transitions from H to C (i.e., that S.G again holds at C)
 - S.C.{B,T[],S.{H,T,C}} correlate to elements of the <induction-scheme> by <induction-atom-tag>
   - a common <induction-goal-tag> identifies the <induction-scheme> pertaining to any S.C.{B,H,T[],C}
-  - only for S.C.S.T[], that <induction-atom-tag> is qualified by an <index-literal> into S.C.T[]
+  - for S.C.S.T[] the <induction-atom-tag> is qualified by an <index-literal> into S.C.T[]
     - analysis error is raised for an <index-literal> beyond the declared transition group length
+  - [VT.alias] where an invariant of some induction element `ie1` refers to pointer `ie1.p` and a
+    verification task `vt` relates `ie1` to some `ie2` referring to pointer `ie2.p`, discharging `vt`
+    may require a dataflow analysis over paths from `ie1` to `ie2` to determine:
+    - whether the type of `ie1.p` can potentially be converted to `ie2.p`, and if so
+    - whether `ie1.p` may alias `ie2.p`, must alias `ie2.p`, or cannot alias `ie2.p`
+    Limitations:
+    - sub-object aliasing across induction elements is not (yet) supported in this simplified model
+    - induction fails where such dataflow analysis yields insufficient results to discharge `vt`.
+      - if possible, VT.alias should leverage role invariants (as defined in role and access annotations)
+  - each element S.C.{B,T[],S.{H,C}} appearing in a goal annotation, including all transitions in each
+    S.C.T[], must be referenced exactly once from an <element-annotation> (as an invariant or a state)
+    - any ambiguity in binding of S.C members yields analysis error
 Semantics for this general induction schema S are incomplete, and will only be fully specified for a
 simpler form of single-step induction having additional constraints.
 
@@ -97,35 +117,40 @@ simpler form of single-step induction having additional constraints.
 
 An initial version of the induction scheme only allows a limited subset of the scheme sub-grammar:
 - S.C.B is a singleton set
-  - [VT.base-pin] S.C.B.CE ∈ dom(S.C.S.H)
-  - [VT.base-zero] an initial value must be established for each elements of goal scope `e ∈ S.GS`
-    - excludes any `v.e ∈ S.GS` where no instances of `v` exist in the base state
+  - [VT.base-pin] S.C.B.CE Є dom(S.C.S.H)
+  - [VT.base-zero] an initial value must be established for each elements of goal scope `e Є S.GS`
+    - excludes any `v.e Є S.GS` where no instances of `v` exist in the base state
 - S.C.S is a singleton set
   - its sole member must be composed of a single transition sequence S.C.S.sequence
+    - a singleton sequence is allowed but must not contain a nested `sequence` or `cases`
   - [VT.transit] for S.C.S.T[i] a post-condition, it must establish constraints S.C.S.T[i].C on its .SL
     that limit changes in S.GS to a value subset that remain valid for S.G at the expected S.C.S.C
     - any variables `v'` appearing in S.TC.T[i].SL but not in C have no role in S.TC.T[i]
   - for S.C.S.T[i] a state transition, its operation implies its constraint S.C.S.T[i].C
-  - [VT.tight] a conjunction of constraints S.C.S.T[*].C should only admit values of S.GS valid for S.G
-  - [VT.held-goal-state] where no S.C.S.T.SL modifies some `e ∈ S.GS`, it must be shown at `S.C.S.C` that:
-    - no source line L outside of S.C.S could have modified `e`
-    - at S.C.S.C the held value of `e` remains valid in S.G
-  - [VT.state-cover] where S.C.S.T.SL modifies some `e ∈ S.GS`, it must be shown at `S.C.S.C` that:
-    - no source line L other than S.C.S.T.SL could have modified `e`
-    - at S.C.S.C the new value of `e` is again valid in S.G
+  - [VT.tight] in an S.C.S pass, where set C_GS identifies all changes to S.GS occurring from S.C.S.H to
+    S.C.S.C, a conjunction of constraints S.C.S.T[*].C should prohibit any C Є C_GS not valid for S.G
+    - it is allowed for change C to contradict S.G during S.C.S, but C must conform at S.C.S.C
+  - [VT.held-goal-state] where no S.C.S.T.SL modifies some `e Є S.GS`, it must be shown at `S.C.S.C` that:
+    - no source line L along any path S.C.S.H => S.C.S.C could have modified `e`
+    - at S.C.S.C the held value of `e` remains valid in S.G (conforming also to VT.tight)
+  - [VT.state-cover] where S.C.S.T.SL modifies some `e Є S.GS`, it must be shown at `S.C.S.C` that:
+    - no source line L along any path S.C.S.H => S.C.S.C, other than S.C.S.T.SL, could have modified `e`
+    - at S.C.S.C the new value of `e` is again valid in S.G (conforming also to VT.tight)
   - [VT.flow-cover] if any path from S.C.S.H can reach either S.C.S.C or itself without ordered traversal
-    of S.C.S.sequence, then the induction scheme is invalid (incomplete transition model)
+    of S.C.S.sequence, then the induction fails with a scheme integrity error
 - S.C.S.H is a singleton set
-  - [VT.h-pin] S.C.S.H.CE ∈ dom(S.C.S.begin) and S.C.S.H.CE ∈ dom(S.C.S.C)
+  - [VT.h-pin] S.C.S.H.CE Є dom(S.C.S.begin) and S.C.S.H.CE Є dom(S.C.S.C)
 - S.C.S.C is a singleton set
 - S.C.F is a singleton set
-  - [VT.frame] on every path from S.C.S through S.C.F back to S.C.S.H, goal S.G must continuously hold;
-    or more specifically, no modification of any `e ∈ S.GS` is permitted
+  - [VT.frame] on every path from S.C.S.C through S.C.F back to S.C.S.H, goal S.G must continuously hold;
+    or more specifically, no modification of any `e Є S.GS` is permitted
   - control flow endpoints of S.C.F are defined by the <induction-frame> (S.C.S.C and S.C.S.H)
-- control flow enters calls to functions within compile scope, and recursion is not (yet) allowed
+- control flow enters calls to functions within compile scope
+  - recursion is not (yet) supported; raise analysis error at any point where it is discovered
+    - proactive detection is optional, should be limited in effort, and must ignore cases of uncertainty
   - a summary model SM substitutes an external function EF; analysis should include SM and exclude EF
 - global program entry point GE is unique and deterministic
-  - [VT.main-pin] GE ∈ dom(S.C.B)
+  - [VT.main-pin] GE Є dom(S.C.B)
   - only one execution thread is permitted within the scope of induction
     - results are not guaranteed to hold where multiple threads may run concurrently
 - [VT.abort] error paths are excluded from induction and preclude its success

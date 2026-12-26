@@ -284,6 +284,8 @@ safety measures; should such a comparator panic, raise analysis error.
 Declares an abstract collection (AC) with a kind (`set` or `list`), a collection name, and a golang type `E`
 for collection elements. In a referntial integrity check, a golang type `T` is associated with each kind:
 - `set`: `type T = map[E]struct{}` with operations on a hypothetical `var t T` limited to:
+  - identity: passing `t` directly to a function
+    - within that function, access to the corresponding parameter is read-only
   - `len(t)`
   - `t.containsEquivalent(e, equivalence Comparator[E])` for some `e E` as:
     - `for key, _ := range t { if equivalence(key, e) == 0 { return true } }; return false`
@@ -291,6 +293,7 @@ for collection elements. In a referntial integrity check, a golang type `T` is a
     - `slices.SortedFunc(maps.Keys(t), comparator)`
 - `list`: `type T = []E` supporting limited operations:
   - any readonly operation
+    - when passed to a function, access to the corresponding parameter is read-only
   - `t.containsEquivalent(e, equivalence Comparator[E])` for some `e E` as:
     - `for _, te := range t { if equivalence(te, e) == 0 { return true } }; return false`
   - `t.sequence(comparator Comparator[E])` as `return slices.SortedFunc(slices.Values(t), comparator)`

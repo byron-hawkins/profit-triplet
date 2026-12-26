@@ -133,7 +133,7 @@ func NewPriceSpanSet() (*PriceSpanSet) {
    *   (?)post-condition[ICS: (-)B]: fresh.ItemIndex == 0 && len(fresh.N) == 0
    *   (=)role: fresh becomes idle
    */
-  fresh := &PriceSpanSet { roots: make([]Item, 0), tree: interval.NewSearchTree[*Span,int](compare) }
+  fresh := &PriceSpanSet { roots: make([]Item, 0), tree: interval.NewSearchTree[*Span,int](compare) } /* @= read */
   /* @-NewPriceSpanSet#return */
   return fresh
 }
@@ -323,7 +323,7 @@ func (set *PriceSpanSet) GraphWalk(input []util.Input) {
 }
 
 /* @-PriceSpanSet.graphStep():
- *   (!)pre-condition[ICS: (!)H]: IsCompleteSequence(set.ItemIndex, maps.Keys(set.N))
+ *   (!)pre-condition[ICS: (!)H]: IsCompleteSequence(set.ItemIndex, set.N)
  *   (?)pre-condition: DirectedMonotonicGraph(set.roots)
  *   (=)role: set is input
  */
@@ -362,7 +362,7 @@ func (set *PriceSpanSet) graphStep(input *util.Input) {
   // - only if it simplifies roles and other analysis
 
   /* @-PriceSpanSet.graphStep#CheckMatches:
-   *   (?)pre-condition[ICS: (?)C]: IsCompleteSequence(set.ItemIndex, maps.Keys(set.N))
+   *   (?)pre-condition[ICS: (?)C]: IsCompleteSequence(set.ItemIndex, set.N)
    *   (?)pre-condition: MinimalPriceCompatibleIntersection(set.tree.{model}, matches, item)
    *   (=)role: set is input
    *   (=)role: item as *Twin is twinned
@@ -391,7 +391,7 @@ func (set *PriceSpanSet) graphStep(input *util.Input) {
          *   (?)post-condition: match.Bound == input.Price
          *   (?)post-condition: HasAlterEgoAt(set.tree.{model}, match)
          */
-				e = set.matchProxy(match, item)   // S => T: matchProxy never performs T ∪ i | i ∈ ∅
+				e = set.matchProxy(match, item)   // S => T: matchProxy never performs T ∪ i | i Є ∅
 				/* @-PriceSpanSet.graphStep#MatchReplaceErrorCheck: predicate */
 				if e != nil {
 					/* @-PriceSpanSet.graphStep#MatchReplaceError: panic */
