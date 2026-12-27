@@ -330,7 +330,7 @@ func (set *PriceSpanSet) GraphWalk(input []util.Input) {
 
 /* @-PriceSpanSet.graphStep():
  *   (!)pre-condition[ICS: (!)H]: IsCompleteSequence(set.ItemIndex, set.N)
- *   (!)pre-condition[SoT: (!)H]: SpanOrTwin(set.ItemIndex, set.N, Set.S, Set.T)
+ *   (!)pre-condition[SoT: (!)H]: SpanOrTwin(set.ItemIndex, set.N, set.S, set.T)
  *   (?)pre-condition: DirectedMonotonicGraph(set.roots)
  *   (=)role: set is input
  */
@@ -370,7 +370,6 @@ func (set *PriceSpanSet) graphStep(input *util.Input) {
 
   /* @-PriceSpanSet.graphStep#CheckMatches:
    *   (?)pre-condition[ICS: (?)C]: IsCompleteSequence(set.ItemIndex, set.N)
-   *   (?)pre-condition[SoT: (?)C]: SpanOrTwin(set.ItemIndex, set.N, Set.S, Set.T)
    *   (?)pre-condition: MinimalPriceCompatibleIntersection(set.tree.{model}, matches, item)
    *   (=)role: set is input
    *   (=)role: item as *Twin is twinned
@@ -459,6 +458,7 @@ func (set *PriceSpanSet) graphStep(input *util.Input) {
     set.roots = append(set.roots, item)
   }
   /* @-PriceSpanSet.graphStep#exit:
+   *   (?)pre-condition[SoT: (?)C]: SpanOrTwin(set.ItemIndex, set.N, set.S, set.T)
    *   (?)post-condition: LesserRootsGraphReachable(set.roots, item)
    *   (?)post-condition: GreaterRootsGraphUnreachable(set.roots, item)
    */

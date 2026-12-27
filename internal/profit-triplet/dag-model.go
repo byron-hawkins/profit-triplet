@@ -135,8 +135,8 @@ func IsCompleteSequence(length int, nodes NodeSet) bool {
 
 /* @^goal: SoT
  *   (-)base: B => H
- *   (+)transition: T[2]
- *   (?)step increment: H => sequence(T.0, T.1) => C
+ *   (+)transition: T[6]
+ *   (?)step increment: H => sequence(...) => C
  *   (!)frame: H <= C
  */
 func SpanOrTwin(length int, nodes NodeSet, spans NodeSet, twins NodeSet) bool {
