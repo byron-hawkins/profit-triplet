@@ -154,3 +154,34 @@ A positive integer, spelled with no sign and no leading zeros
 **Grammar Locator:**
 
 A non-negative integer, spelled with no sign and no leading zeros
+
+### <subgoal-predicate> names a statically declared golang function acting as a predicate
+
+**Grammar Locator:**
+
+Name of a subgoal predicate, as declared in the <subgoal-predicate-list> of a corresponding *provider*, which
+is either (a) a <subgoal-attach> or (b) a <subgoal-conclusion-predicates> in "giving" mode.
+- <induction-goal-tag> `T` must be declared on the <invariant> enclosing this <subgoal-predicate>
+- `T` must match the enclosing <invariant> of the corresponding *provider*
+
+goal function; i.e., a package-level golang function declared within compile scope and having at
+least one <goal-annotation> (which subjects it to all constraints of a goal function).
+
+### <subgoal-invocation>
+
+**Grammar Locator:**
+
+Direct invoation of a goal function having no free-from golang expressions, where arguments are limited to the
+semantic form of <go-value-selector>.
+
+### <subgoal-predicate-tag> alias for reference purposes in the induction subgoal interface
+
+**Grammar Locator:**
+
+A golang identifier with constraints specific to induction subgoal semantics:
+- a <subgoal-predicate-tag> `PT` is associated with the <induction-goal-tag> `GT` of its enclosing <invariant>
+  - defining `PT` in an <invariant> having no `GT` raises analysis error
+- only a <subgoal-predicate-list> within `GT` may reference `PT`
+- any ambiguity between `PT` and a goal function within compile scope, or with any other `PT` defined under an
+  <invariant> of `GT`, raises analysis error
+

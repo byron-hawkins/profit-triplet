@@ -133,7 +133,7 @@ func compare_items[I Item] (a, b I) int { if a.Span().Price == b.Span().Price { 
 /* @-NewPriceSpanSet() */
 func NewPriceSpanSet() (*PriceSpanSet) {
   /* @-NewPriceSpanSet#Construct:
-   *   (?)post-condition[ICS: (-)B]: fresh.ItemIndex == 0 && len(fresh.N) == 0
+   *   (?)post-condition[iCS: (-)B]: fresh.ItemIndex == 0 && len(fresh.N) == 0
    *   (?)post-condition[SoT: (-)B]: fresh.ItemIndex == 0 && len(fresh.N) == 0 && len(fresh.S) == 0 && len(fresh.T) == 0
    *   (=)role: fresh becomes idle
    */
@@ -153,7 +153,7 @@ func (set *PriceSpanSet) newNode(margin int) (*Node) {
   /* @-newNode#Construct:
    *   (?)post-condition: node.Margin == margin && node.Best == [3]int{ margin, 0, 0 } && len(node.in) == 0 && len(node.out) == 0
    *   (=)role: node becomes active
-   *   (+)state[ICS: (+)T.0]: set.N ∪ node
+   *   (+)state[iCS: (+)T.0]: set.N ∪ node
    *   (+)state[SoT: (+)T.0]: set.N ∪ node
    */
   node := &Node {
@@ -164,7 +164,7 @@ func (set *PriceSpanSet) newNode(margin int) (*Node) {
 		make([]Item, 0),
 	}
   /* @-newNode#nextIndex:
-   *   (?)post-condition[ICS: (+)T.1]: set.ItemIndex == (Indexed(node).id() + 1) && set.ItemIndex == len(set.N)
+   *   (?)post-condition[iCS: (+)T.1]: set.ItemIndex == (Indexed(node).id() + 1) && set.ItemIndex == len(set.N)
    *   (?)post-condition[SoT: (+)T.1]: set.ItemIndex == (Indexed(node).id() + 1) && set.ItemIndex == len(set.N)
    *   (=)role: set becomes expanding
    */
@@ -233,7 +233,7 @@ func (set *PriceSpanSet) makeTwin(source *Span, span *Span) {
 
 	/* @-PriceSpanSet.makeTwin#Construct:
    *   (=)role: source becomes zombie
-   *   (+)state[SoT: (+)T.4]: set.T ∪ twin.node
+   *   (+)state[MMT: (+)T.1]: set.T ∪ twin.node
    */
   twin := &Twin { source.node, span }
 	/* @-PriceSpanSet.makeTwin#Bind:
@@ -329,7 +329,7 @@ func (set *PriceSpanSet) GraphWalk(input []util.Input) {
 }
 
 /* @-PriceSpanSet.graphStep():
- *   (!)pre-condition[ICS: (!)H]: IsCompleteSequence(set.ItemIndex, set.N)
+ *   (!)pre-condition[iCS: (!)H]: IsCompleteSequence(set.ItemIndex, set.N)
  *   (!)pre-condition[SoT: (!)H]: SpanOrTwin(set.ItemIndex, set.N, set.S, set.T)
  *   (?)pre-condition: DirectedMonotonicGraph(set.roots)
  *   (=)role: set is input
@@ -369,7 +369,11 @@ func (set *PriceSpanSet) graphStep(input *util.Input) {
   // - only if it simplifies roles and other analysis
 
   /* @-PriceSpanSet.graphStep#CheckMatches:
-   *   (?)pre-condition[ICS: (?)C]: IsCompleteSequence(set.ItemIndex, set.N)
+   *   (?)pre-condition[iCS: (?)C]: IsCompleteSequence(set.ItemIndex, set.N)
+   *   (?)pre-condition[SoT: (+)T.4]: MatchesMayTwin(set.ItemIndex, set.N, set.S, set.T)
+   *      (+)attach MMT giving {MatchesMayTwin}
+   *   (?)pre-condition[MMT: (-)B]: true
+   *      (-)taking {MatchesMayTwin}
    *   (?)pre-condition: MinimalPriceCompatibleIntersection(set.tree.{model}, matches, item)
    *   (=)role: set is input
    *   (=)role: item as *Twin is twinned
@@ -458,7 +462,10 @@ func (set *PriceSpanSet) graphStep(input *util.Input) {
     set.roots = append(set.roots, item)
   }
   /* @-PriceSpanSet.graphStep#exit:
+   *   (?)pre-condition[MMT: (?)C]: MatchesMayTwin(set.ItemIndex, set.N, set.S, set.T)
+   *      (+)giving {MatchesMayTwin}
    *   (?)pre-condition[SoT: (?)C]: SpanOrTwin(set.ItemIndex, set.N, set.S, set.T)
+   *      (+)detach MMT taking {MatchesMayTwin}
    *   (?)post-condition: LesserRootsGraphReachable(set.roots, item)
    *   (?)post-condition: GreaterRootsGraphUnreachable(set.roots, item)
    */
@@ -482,7 +489,7 @@ func (set *PriceSpanSet) matchProxy(match *Span, proxy Item) (error) {
    *   (!)pre-condition[TUS: (?)C]: TreeExcludesTwins(set.tree.{model}, match)
    *   (=)role: set becomes integrating
    *   (=)role: match becomes detached
-   *   (+)state[SoT: (+)T.5]: set.S \ match.node
+   *   (+)state[MMT: (+)T.0]: set.S \ match.node
    */
 	set.tree.Delete(match.Span().Price, match.Span().Bound)
   /* @-PriceSpanSet.matchProxy#FindSameInterval: call
@@ -509,7 +516,7 @@ func (set *PriceSpanSet) matchProxy(match *Span, proxy Item) (error) {
      *   (?)pre-condition[TUS: (?)C]: match != proxy
      *   (=)role: set becomes integrating
      *   (=)role: match becomes attached
-     *   (+)state[SoT: (+)T.6]: set.S ∪ match.node
+     *   (+)state[MMT: (+)T.2]: set.S ∪ match.node
      */
     e := set.tree.Insert(match.Price, match.Bound, match)
 		/* @-PriceSpanSet.matchProxy#returnPathReattach: call

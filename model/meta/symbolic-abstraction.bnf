@@ -91,12 +91,20 @@
 <maybe-summary-invariant-list> ::= <summary-invariant-list> | ""
 <summary-invariant-list> ::= <summary-invariant> | <summary-invariant> <summary-invariant-list>
 <summary-invariant> ::= <newline> "  " <invariant>
-<invariant> ::= <invariant-mode> <invariant-role> <maybe-induction-atom> ": " <go> | <role-transition>
+<invariant> ::= <invariant-mode> <invariant-role> <maybe-induction-atom> ": " <go-predicate-list> <maybe-subgoal-binding> | <role-transition>
 <invariant-mode> ::= <mode-preserve> | <mode-establish>
 <invariant-role> ::= "pre-condition" | "post-condition"
 <maybe-induction-atom> ::= <induction-atom> | ""
 <induction-atom> ::= "[" <induction-goal-tag> ": " <induction-atom-tag> <maybe-index> "]"
 <maybe-index> ::= "." <index-literal> | ""
+<maybe-subgoal-binding> ::= <subgoal-attach-list> | <subgoal-base-predicates> | <subgoal-conclusion-predicate-list> | ""
+<subgoal-attach-list> ::= <subgoal-attach> | <subgoal-attach> <subgoal-attach-list>
+<subgoal-attach> ::= <newline> "     " <mode-progress> "attach " <induction-goal-tag> " giving {" <subgoal-predicate-list> "}"
+<subgoal-base-predicates> ::= <newline> "     " <mode-initial> "taking {" <subgoal-predicate-list> "}"
+<subgoal-conclusion-predicate-list> ::= <subgoal-conclusion-predicates> | <subgoal-conclusion-predicates> <subgoal-conclusion-predicate-list>
+<subgoal-conclusion-predicates> ::= <newline> "     " <mode-progress> <subgoal-conclusion-mode> " {" <subgoal-predicate-list> "}"
+<subgoal-conclusion-mode> ::= "giving" | "detach " <induction-goal-tag> " taking"
+<subgoal-predicate-list> ::= <subgoal-predicate> | <subgoal-predicate> ", " <subgoal-predicate-list>
 
 <role-transition> ::= "(=)role: " <maybe-reference-operator> <go-variable> <maybe-role-condition> " " <role-verb> " " <role-name>
 <maybe-role-condition> ::= <role-instanceof> | ""
@@ -119,6 +127,9 @@
 
 <alias> ::= <newline> "  " <inline-alias>
 <inline-alias> ::= "alias " <go>
+<go-predicate-list> ::= <go-predicate> | <go-predicate> " && " <go-predicate-list>
+<go-predicate> ::= <subgoal-invocation> <maybe-predicate-label> | "{" <go> "}"
+<maybe-predicate-label> ::= " as " <subgoal-predicate-tag> | ""
 
 <relates> ::= ":" <maybe-space>
 <newline> ::= <source-newline> <spaces> "* "
@@ -139,6 +150,9 @@
 <element-id>
 <positive-integer>
 <index-literal>
+<subgoal-predicate>
+<subgoal-invocation>
+<subgoal-predicate-tag>
 
 (* defined in symbolic-semantics.md *)
 <element-annotation>

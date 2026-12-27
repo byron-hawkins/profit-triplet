@@ -117,7 +117,7 @@ type NodeSet = map[*Node]struct{}
 //   return length == 0
 // }
 
-/* @^goal: ICS
+/* @^goal: iCS
  *   (-)base: B => H
  *   (+)transition: T[2]
  *   (?)step increment: H => sequence(T.0, T.1) => C
@@ -135,8 +135,8 @@ func IsCompleteSequence(length int, nodes NodeSet) bool {
 
 /* @^goal: SoT
  *   (-)base: B => H
- *   (+)transition: T[6]
- *   (?)step increment: H => sequence(...) => C
+ *   (+)transition: T[5]
+ *   (?)step increment: H => sequence(T.0, T.1, cases(T.2, T.3), T.4) => C
  *   (!)frame: H <= C
  */
 func SpanOrTwin(length int, nodes NodeSet, spans NodeSet, twins NodeSet) bool {
@@ -144,14 +144,26 @@ func SpanOrTwin(length int, nodes NodeSet, spans NodeSet, twins NodeSet) bool {
   if (len(spans) + len(twins)) != length { return false }
   sequence := make([]bool, length)
   for s, _ := range spans {
-    if s == nil || s.index < 0 || s.index >= length || sequence[s.index] { return false }
+    _, ok := nodes[s]
+    if !ok || s == nil || s.index < 0 || s.index >= length || sequence[s.index] { return false }
     sequence[s.index] = true
   }
   for t, _ := range twins {
-    if t == nil || t.index < 0 || t.index >= length || sequence[t.index] { return false }
+    _, ok := nodes[t]; !ok { return false }
+    if !ok || t == nil || t.index < 0 || t.index >= length || sequence[t.index] { return false }
     sequence[t.index] = true
   }
   return true
+}
+
+/* @^goal: MMT
+ *   (-)base: B => H
+ *   (+)transition: T[3]
+ *   (?)step increment: H => sequence(T.0, cases(T.1, T.2)) => C
+ *   (!)frame: H <= C
+ */
+func MatchesMayTwin(length int, nodes NodeSet, spans NodeSet, twins NodeSet) bool {
+  return SpanOrTwin(length, nodes, spans, twins)
 }
 
 /* @^goal: TUS */
