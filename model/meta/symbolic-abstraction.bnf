@@ -99,7 +99,8 @@
 <maybe-index> ::= "." <index-literal> | ""
 <maybe-subgoal-binding> ::= <subgoal-attach-list> | <subgoal-base-predicates> | <subgoal-conclusion-predicate-list> | ""
 <subgoal-attach-list> ::= <subgoal-attach> | <subgoal-attach> <subgoal-attach-list>
-<subgoal-attach> ::= <newline> "     " <mode-progress> "attach " <induction-goal-tag> " giving {" <subgoal-predicate-list> "}"
+<subgoal-attach> ::= <newline> "     " <mode-progress> "attach " <induction-goal-tag> <maybe-attach-predicate-list>
+<maybe-attach-predicate-list> ::= " giving {" <subgoal-predicate-list> "}" | ""
 <subgoal-base-predicates> ::= <newline> "     " <mode-initial> "taking {" <subgoal-predicate-list> "}"
 <subgoal-conclusion-predicate-list> ::= <subgoal-conclusion-predicates> | <subgoal-conclusion-predicates> <subgoal-conclusion-predicate-list>
 <subgoal-conclusion-predicates> ::= <newline> "     " <mode-progress> <subgoal-conclusion-mode> " {" <subgoal-predicate-list> "}"
@@ -128,7 +129,8 @@
 <alias> ::= <newline> "  " <inline-alias>
 <inline-alias> ::= "alias " <go>
 <go-predicate-list> ::= <go-predicate> | <go-predicate> " && " <go-predicate-list>
-<go-predicate> ::= <subgoal-invocation> <maybe-predicate-label> | "{" <go> "}"
+<go-predicate> ::= <subgoal-invocation-clause> | "{" <go> "}"
+<subgoal-invocation-clause> ::= <subgoal-invocation> <maybe-predicate-label>
 <maybe-predicate-label> ::= " as " <subgoal-predicate-tag> | ""
 
 <relates> ::= ":" <maybe-space>
@@ -150,6 +152,7 @@
 <element-id>
 <positive-integer>
 <index-literal>
+<subgoal-invocation-clause>
 <subgoal-predicate>
 <subgoal-invocation>
 <subgoal-predicate-tag>

@@ -61,7 +61,7 @@ any valid single-line golang reference to an existing type, (i.e., defined elsew
 
 name of any golang interface in scope
 
-### <go-value-selector> A golang expression
+### <go-value-selector> A trivial golang expression identifying a value in scope
 
 **Grammar Locator:**
 
@@ -84,6 +84,8 @@ a valid golang expression with the following limitations:
 - no side effects or variable assignments are allowed
   - all function calls of any kind, along with panic, are prohibited
   - conversions of the form `T(x)` and `x.(T)` are prohibited to avoid ambiguity
+- operators:
+  - arithmetic and bitwise operators are prohibited
 - pointers:
   - dereference with `*` is prohibited
   - every dot-dereferenced pointer must be proven non-nil, otherwise raise "unknown value flow" error
@@ -155,33 +157,65 @@ A positive integer, spelled with no sign and no leading zeros
 
 A non-negative integer, spelled with no sign and no leading zeros
 
-### <subgoal-predicate> names a statically declared golang function acting as a predicate
+### <subgoal-invocation-clause> reference bound invocation of a goal function within an invariant
 
 **Grammar Locator:**
 
-Name of a subgoal predicate, as declared in the <subgoal-predicate-list> of a corresponding *provider*, which
-is either (a) a <subgoal-attach> or (b) a <subgoal-conclusion-predicates> in "giving" mode.
-- <induction-goal-tag> `T` must be declared on the <invariant> enclosing this <subgoal-predicate>
-- `T` must match the enclosing <invariant> of the corresponding *provider*
+An invocation of a goal function, possibly associated with a tag. Within a subgoal binding, a reference
+to a <subgoal-invocation-clause> may specify either (a) the name of the goal function or (b) its tag.
+- in some cases only the tag may be used; see the grammar locator for <subgoal-invocation>.
 
-goal function; i.e., a package-level golang function declared within compile scope and having at
-least one <goal-annotation> (which subjects it to all constraints of a goal function).
+### <subgoal-predicate> names a goal function or corresponding tag
+
+**Grammar Locator:**
+
+Identifies a goal function within compile scope for purposes of subgoal binding. Interface semantics differ
+by grammatical context of the <subgoal-predicate>:
+- <subgoal-base-predicates>
+  - only valid within an <invariant> that declares a base component under some <induction-goal-tag> `BT`
+  - names a prerequisite goal function of the induction scheme identified by `BT`
+  - must be unique within `BT` (a goal function wrapper can be used if necessary for duplication)
+- <subgoal-attach>
+  - clause terms:
+    - specifies an <induction-goal-tag> `AT`
+    - refers to a <subgoal-invocation-clause> resolving to goal function `AF`
+  - only valid within an <invariant> that declares a transition atom
+  - `AF` corresponds to a prerequisite goal function of the induction scheme identified by `AT`
+- <subgoal-conclusion-predicates>
+  - mode `giving`
+    - only valid within an <invariant> declaring a conclusion component under some <induction-goal-tag> `CT`
+    - referes to a <subgoal-invocation-clause> `CP` from the containing <invariant>
+  - mode `detach`
+    - clause terms:
+      - specifies an <induction-goal-tag> `DT`
+      - specifies a <subgoal-predicate> `DP` declared by the conclusion <invariant> of `DT`
+        - reference form is defined in the <subgoal-invocation-clause> grammar locator
+    - only valid within an <invariant> that declares a transition or conclusion atom
+    - `DP` corresponds to a `CP` declared under the conclusion <invariant> of induction scheme `DT`
+
+Additional interface semantics are defined in the subgoal section of symbolic-induction-scheme.md.
 
 ### <subgoal-invocation>
 
 **Grammar Locator:**
 
-Direct invoation of a goal function having no free-from golang expressions, where arguments are limited to the
-semantic form of <go-value-selector>.
+Direct invoation of goal function `GF` having no free-from golang expressions, with arguments limited
+as in <go-value-selector>. Where multiple invocations of `GF` occur within the same <go-predicate-list>:
+- a <subgoal-predicate-tag> is required on each invocation
+- reference from any <subgoal-predicate> must specify the tag instead of the goal function name
 
 ### <subgoal-predicate-tag> alias for reference purposes in the induction subgoal interface
 
 **Grammar Locator:**
 
 A golang identifier with constraints specific to induction subgoal semantics:
-- a <subgoal-predicate-tag> `PT` is associated with the <induction-goal-tag> `GT` of its enclosing <invariant>
+- <subgoal-predicate-tag> `PT` is associated with <induction-goal-tag> `GT` of its enclosing <invariant> `GI`
   - defining `PT` in an <invariant> having no `GT` raises analysis error
-- only a <subgoal-predicate-list> within `GT` may reference `PT`
-- any ambiguity between `PT` and a goal function within compile scope, or with any other `PT` defined under an
-  <invariant> of `GT`, raises analysis error
+- reference scope of `PT` is restricted to:
+  - <subgoal-attach> may reference `PT` of its enclosing `GI`
+  - <subgoal-conclusion-predicates> by mode:
+    - `detach` with clause <induction-goal-tag> `DT` may reference `PT` of the `DT` conclusion atom
+    - `giving` may reference `PT` of its enclosing `GI`
+- any ambiguity between `PT` and a goal function within compile scope, or with any other `PT` defined under
+  an <invariant> of `GT`, raises analysis error
 

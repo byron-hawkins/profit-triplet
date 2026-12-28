@@ -166,6 +166,9 @@ An initial version of the induction scheme only allows a limited subset of the s
   - a summary model may not always replicate error or panic behavior of the replaced external function
 - [VT.goal] successful induction proves that S.G holds at S.C.B and every reachable S.C.S.H and S.C.S.C
 
+### Subgoal scheme
+
+
 ## Proof
 
 TODO:
