@@ -127,8 +127,8 @@ An initial version of the induction scheme only allows a limited subset of the s
   - [VT.base-zero] an initial value must be established for each elements of goal scope `e Є S.GS`
     - excludes any `v.e Є S.GS` where no instances of `v` exist in the base state
 - S.C.S is a singleton set
-  - its sole member must be composed of a single transition sequence S.C.S.sequence
-    - a singleton sequence is allowed but must not contain a nested `sequence` or `cases`
+  - its sole member must be composed of a single transition graph S.C.S.graph
+    - correspondence with program control flow is required (see usbsection "Transition graph")
   - [VT.transit] for S.C.S.T[i] a post-condition, it must establish constraints S.C.S.T[i].C on its .SL
     that limit changes in S.GS to a value subset that remain valid for S.G at the expected S.C.S.C
     - any variables `v'` appearing in S.TC.T[i].SL but not in C have no role in S.TC.T[i]
@@ -139,11 +139,11 @@ An initial version of the induction scheme only allows a limited subset of the s
   - [VT.held-goal-state] where no S.C.S.T.SL modifies some `e Є S.GS`, it must be shown at `S.C.S.C` that:
     - no source line L along any path S.C.S.H => S.C.S.C could have modified `e`
     - at S.C.S.C the held value of `e` remains valid in S.G (conforming also to VT.tight)
-  - [VT.state-cover] where S.C.S.T.SL modifies some `e Є S.GS`, it must be shown at `S.C.S.C` that:
-    - no source line L along any path S.C.S.H => S.C.S.C, other than S.C.S.T.SL, could have modified `e`
-    - at S.C.S.C the new value of `e` is again valid in S.G (conforming also to VT.tight)
-  - [VT.flow-cover] if any path from S.C.S.H can reach either S.C.S.C or itself without ordered traversal
-    of S.C.S.sequence, then the induction fails with a scheme integrity error
+  - [VT.state-cover] for CFG nodes c along any path from S.C.H to S.C.C that modify some `e Є S.GS`,
+    either (a) `c Є S.C.S.T[i].SL` (for some `i < len(S.C.S.T)`), or (b) for some attached subgoal SG for
+    which S meets conditions of SG.C.S.B, `c Є SG.C.S.T[i].SL` (for some `i < len(SG.C.S.T)`)
+  - [VT.flow-cover] if any path from S.C.S.H can reach either S.C.S.C or itself without valid traversal
+    of S.C.S.graph, then the induction fails with a scheme integrity error
 - S.C.S.H is a singleton set
   - [VT.h-pin] S.C.S.H.CE Є dom(S.C.S.begin) and S.C.S.H.CE Є dom(S.C.S.C)
 - S.C.S.C is a singleton set
@@ -165,6 +165,11 @@ An initial version of the induction scheme only allows a limited subset of the s
     - if analysis cannot rule out an error condition at N, induction is at best undecided
   - a summary model may not always replicate error or panic behavior of the replaced external function
 - [VT.goal] successful induction proves that S.G holds at S.C.B and every reachable S.C.S.H and S.C.S.C
+
+### Transition graph
+
+TODO: correspondence with program control flow
+- make api somewhere
 
 ### Subgoal scheme
 

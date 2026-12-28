@@ -44,21 +44,20 @@
 <induction-base> ::= <mode-initial> "base: " <induction-base-tag> <induction-substantiation> <induction-hypothesis-tag>
 <induction-transition-group> ::= <mode-progress> "transition: " <induction-transition-tag> "[" <induction-transition-arity> "]"
 <induction-step> ::= <mode-establish> "step " <induction-step-name> ": " <induction-hypothesis> <induction-substantiation>
-                                                                         <induction-transition> <induction-substantiation>
+                                                                         <induction-transform> <induction-substantiation>
                                                                          <induction-conclusion>
 <induction-frame>::= <mode-preserve> "frame: " <induction-hypothesis-tag> <induction-preservation> <induction-conclusion-tag>
 <induction-hypothesis> ::= <induction-hypothesis-tag> | "all(" <induction-hypothesis-list> ")"
 <induction-hypothesis-list> ::= <induction-hypothesis-tag> | <induction-hypothesis-tag> ", " <induction-hypothesis-list>
 <induction-conclusion> ::= <induction-conclusion-tag> | "all(" <induction-conclusion-list> ")"
 <induction-conclusion-list> ::= <induction-conclusion-tag> | <induction-conclusion-tag> ", " <induction-conclusion-list>
-<induction-transition> ::= <induction-transition-atom> | <induction-sequence> | <induction-cases>
+<induction-transform> ::= <induction-transition-atom> | <induction-sequence> | <induction-cases>
 <induction-sequence> ::= "sequence(" <induction-maybe-cases> ", " <induction-sequence-list> ")"
 <induction-cases> ::= "cases(" <induction-maybe-sequence> ", " <induction-cases-list> ")"
 <induction-sequence-list> ::= <induction-maybe-cases> | <induction-maybe-cases> ", " <induction-sequence-list>
 <induction-cases-list> ::= <induction-maybe-sequence> | <induction-maybe-sequence> ", " <induction-cases-list>
 <induction-maybe-sequence> ::= <induction-transition-atom> | <induction-transition-skip> | <induction-sequence>
 <induction-maybe-cases> ::= <induction-transition-atom> | <induction-cases>
-<induction-transition-list> ::= <induction-transition> | <induction-transition> ", " <induction-transition-list>
 <induction-transition-atom> ::= <induction-transition-tag> "." <index-literal>
 <induction-transition-skip> ::= "skip"
 <induction-substantiation> ::= " => "
