@@ -20,6 +20,8 @@
 
 ## Current collaboration points
 
+- When the user writes in German, occasionally suggest concise corrections for
+  errors that hinder understanding or for unusual phrasing.
 - Work estimates are for the assistant doing the requested work, not a human
   developer or another agent. Calibrate them against observed assistant work
   where available.

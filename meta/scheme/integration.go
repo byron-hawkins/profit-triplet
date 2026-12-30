@@ -5,6 +5,8 @@ import (
 	"fmt"
 )
 
+type TagMap[T any] = map[string]*T
+
 func push[T any, Onto []*T](t *T, onto Onto) { onto = append(onto, t) }
 
 type AnnotatedLine {
@@ -132,8 +134,9 @@ func findEnabled(tag string, candidates []Atom) Atom {
   return nil
 }
 
-type Transform struct {
-  entrypoint   any    `json:"entrypoint"`
+type TransitionGroup struct {
+  tag string
+  x   []*Transition
 }
 
 type Frame struct {
@@ -145,32 +148,77 @@ type Stack struct {
   context []Frame
 }
 
-type Scheme struct {
-  goal                 string
-  VerificationContext  *context
+type Base struct {
+  scheme               *Scheme
+  tag                  string
+  hypothesis           *Hypothesis
+}
 
+type Step struct {
+  scheme               *Scheme
+  tag                  string
   hypothesis           *Hypothesis
   conclusion           *Conclusion
-  entrypoint           Node
 
+  entrypoint           Node
 
   // switch node := entrypoint.(type) {
   // case Cases: each node.enabled[i] has node.cases[i] plus descendant entry atoms
 }
 
-func (self *Scheme) BindHypothesis(file string, line int, tag string) (*Hypothesis, error) {
-  if self.hypothesis != nil { return nil, errors.New("Cannot replace a bound hypothesis") }
-  self.hypothesis = &Hypothesis { self, tag, self.context.annotated(file, line) }
-  push(self.hypothesis, self.hypothesis.location.atoms)
-  return self.hypothesis, nil
+type Scheme struct {
+  goal                 string
+  VerificationContext  *context
+
+  bases                TagMap[Base]
+  hypotheses           TagMap[Hypothesis]
+  xgroups              TagMap[TransitionGroup]
+  steps                TagMap[Step]
+  conclusions          TagMap[Conclusion]
 }
 
-func (self *Scheme) BindConclusion(file string, line int, tag string) (*Conclusion, error) {
-  if self.conclusion != nil { return nil, errors.New("Cannot replace a bound conclusion") }
-  self.conclusion = &Conclusion { self, tag, self.context.annotated(file, line) }
-  push(self.conclusion, self.conclusion.location.atoms)
-  return self.conclusion, nil
+func (self *Scheme) Base(tag string, hypothesis *Hypothesis) *Base { return self.bases[tag] }
+func (self *Scheme) BindBase(tag string) (*Base, error) {
+  if _, ok := self.bases[tag]; ok { return nil, errors.New(Sprintf("Cannot replace base '%v'", tag)) }
+  self.bases[tag] = &Base { self, tag, hypothesis }
+  return self.bases[tag], nil
 }
+
+func (self *Scheme) Hypothesis(tag string) *Hypothesis { return self.hypotheses[tag] }
+func (self *Scheme) BindHypothesis(file string, line int, tag string) (*Hypothesis, error) {
+  if _, ok := self.bases[tag]; ok { return nil, errors.New(Sprintf("Cannot replace hypothesis '%v'", tag)) }
+  self.hypotheses[tag] = &Hypothesis { self, tag, self.context.annotated(file, line) }
+  return self.hypotheses[tag], nil
+}
+
+func (self *Schema) AddTransitionGroup(tag string, arity int) {
+  push(&TransitionGroup { tag, make([]*Transition, arity) }, self.xgroups[tag].x)
+}
+func (self *Scheme) Transition(tag string, index int) *Transition { return self.xgroups[tag].x[index] }
+func (self *Scheme) BindTransition(file string, line int, tag string, index int) (*Transition, error) {
+  if group, ok := self.xgroups[tag]; !ok { return nil, errors.New(fmt.Sprintf("Cannot add a transition with undeclared tag '%v'", tag) }
+  arity := len(group.x)
+  if index >= arity { return nil, errors.New(Sprintf"Cannot add a transition #%v to group '%v' of size %v", index, tag, arity)) }
+  if group.x[index] != nil { return nil, errors.New(Sprintf("Cannot replace transition %v.#%v", tag, index)) }
+  group.x[index] = &Transition { self, tag, index, self.context.annotated(file, line) }
+  push(group.x[index], group.x[index].location.atoms)
+  return group.x[index], nil
+}
+
+func (self *Scheme) Step(tag string) *Step { return self.steps[tag] }
+func (self *Scheme) BindStep(tag string, hypothesis *Hypothesis, conclusion *Conclusion) (*Step, error) {
+  if _, ok := self.steps[tag]; ok { return nil, errors.New(Sprintf("Cannot replace step '%v'", tag)) }
+  self.steps[tag] = &Step { self, tag, hypothesis, conclusion }
+  return self.steps[tag], nil
+}
+
+func (self *Scheme) Conclusion(tag string) *Conclusion { return self.conclusions[tag] }
+func (self *Scheme) BindConclusion(file string, line int, tag string) (*Conclusion, error) {
+  if _, ok := self.bases[tag]; ok { return nil, errors.New(Sprintf("Cannot replace conclusion '%v'", tag)) }
+  self.conclusions[tag] = &Conclusion { self, tag, self.context.annotated(file, line) }
+  return self.conclusions[tag], nil
+}
+
 
 func (self *Scheme) Walk() *Walk {
   walk := Walk { self, Stack { make([]Frame, 0, 0x10) } }
@@ -195,7 +243,7 @@ type VerificationContext struct {
 
 func (self *VerificationContext) Scheme(goal string) *Scheme {
   if scheme, ok := self.schemes[goal]; !ok {
-    scheme = &Scheme { goal: goal, context: self }
+    scheme = &Scheme { goal, self, make(TagMap[Base]), make(TagMap[Hypothesis]), make(TagMap[TransitionGroup]), make(TagMap[Step]), make(TagMap[Conclusion]) }
     self.schemes[goal] = scheme
   }
   return scheme
