@@ -51,22 +51,20 @@
 <induction-hypothesis-list> ::= <induction-hypothesis-tag> | <induction-hypothesis-tag> ", " <induction-hypothesis-list>
 <induction-conclusion> ::= <induction-conclusion-tag> | "all(" <induction-conclusion-list> ")"
 <induction-conclusion-list> ::= <induction-conclusion-tag> | <induction-conclusion-tag> ", " <induction-conclusion-list>
+
 <induction-transform> ::= <induction-transition-atom> | <induction-sequence> | <induction-cases>
-<induction-sequence> ::= "sequence(" <induction-maybe-cases> ", " <induction-sequence-list> ")"
-<induction-cases> ::= "cases(" <induction-maybe-sequence> ", " <induction-cases-list> ")"
-<induction-sequence-list> ::= <induction-maybe-cases> | <induction-maybe-cases> ", " <induction-sequence-list>
-<induction-cases-list> ::= <induction-maybe-sequence> | <induction-maybe-sequence> ", " <induction-cases-list>
-<induction-maybe-sequence> ::= <induction-transition-atom> | <induction-transition-skip> | <induction-sequence>
-<induction-maybe-cases> ::= <induction-transition-atom> | <induction-cases>
+<induction-sequence> ::= "sequence(" <induction-cell> ", " <induction-sequence-list> ")"
+<induction-cases> ::= <induction-cases-may> | <induction-cases-must>
+<induction-cases-may> ::= "cases[may](" <induction-cases-list> ")"
+<induction-cases-must> ::= "cases[must](" <induction-case> ", " <induction-cases-list> ")"
+<induction-sequence-list> ::= <induction-cell> | <induction-cell> ", " <induction-sequence-list>
+<induction-cases-list> ::= <induction-case> | <induction-case> ", " <induction-cases-list>
+<induction-case> ::= <induction-transition-atom> | <induction-sequence>
+<induction-cell> ::= <induction-transition-atom> | <induction-cases>
 <induction-transition-atom> ::= <induction-transition-tag> "." <index-literal>
-<induction-transition-skip> ::= "skip"
 <induction-substantiation> ::= " => "
 <induction-preservation> ::= " <= "
 <induction-transition-arity> ::= <positive-integer>
-<induction-atom-tag> ::= <mode-initial> <induction-base-tag> |
-                         <mode-preserve> <induction-hypothesis-tag> |
-                         <mode-progress> <induction-transition-tag> |
-                         <mode-establish> <induction-conclusion-tag>
 
 <abstract-collection-annotation> ::= "/* " <abstract-collection-list> <collection-close>
 <abstract-collection-list> ::= <abstract-collection> | <abstract-collection> <newline> <abstract-collection-list>
@@ -95,6 +93,10 @@
 <invariant-role> ::= "pre-condition" | "post-condition"
 <maybe-induction-atom> ::= <induction-atom> | ""
 <induction-atom> ::= "[" <induction-goal-tag> ": " <induction-atom-tag> <maybe-index> "]"
+<induction-atom-tag> ::= <mode-initial> <induction-base-tag> |
+                         <mode-preserve> <induction-hypothesis-tag> |
+                         <mode-progress> <induction-transition-tag> |
+                         <mode-establish> <induction-conclusion-tag>
 <maybe-index> ::= "." <index-literal> | ""
 <maybe-subgoal-binding> ::= <subgoal-attach-list> | <subgoal-base-predicates> | <subgoal-conclusion-predicate-list> | ""
 <subgoal-attach-list> ::= <subgoal-attach> | <subgoal-attach> <subgoal-attach-list>

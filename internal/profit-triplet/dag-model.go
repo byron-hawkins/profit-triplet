@@ -136,7 +136,7 @@ func IsCompleteSequence(length int, nodes NodeSet) bool {
 /* @^goal: SoT
  *   (-)base: B => H
  *   (+)transition: T[5]
- *   (?)step input: H => sequence(T.0, T.1, cases(T.2, T.3), T.4) => C
+ *   (?)step input: H => sequence(T.0, T.1, cases[must](T.2, T.3), T.4) => C
  *   (!)frame: H <= C
  */
 func SpanOrTwin(length int, nodes NodeSet, spans NodeSet, twins NodeSet) bool {
@@ -145,12 +145,12 @@ func SpanOrTwin(length int, nodes NodeSet, spans NodeSet, twins NodeSet) bool {
   sequence := make([]bool, length)
   for s, _ := range spans {
     _, ok := nodes[s]
-    if !ok || s == nil || s.index < 0 || s.index >= length || sequence[s.index] { return false }
+    if s == nil || s.index < 0 || s.index >= length || sequence[s.index] { return false }
     sequence[s.index] = true
   }
   for t, _ := range twins {
     _, ok := nodes[t]; !ok { return false }
-    if !ok || t == nil || t.index < 0 || t.index >= length || sequence[t.index] { return false }
+    if t == nil || t.index < 0 || t.index >= length || sequence[t.index] { return false }
     sequence[t.index] = true
   }
   return true
@@ -159,7 +159,7 @@ func SpanOrTwin(length int, nodes NodeSet, spans NodeSet, twins NodeSet) bool {
 /* @^goal: MMT
  *   (-)base: B => H
  *   (+)transition: T[3]
- *   (?)step proxy: H => sequence(T.0, cases(T.1, T.2)) => C
+ *   (?)step proxy: H => cases[may](sequence(T.0, cases[must](T.1, T.2))) => C
  *   (!)frame: H <= C
  */
 func MatchesMayTwin(length int, nodes NodeSet, spans NodeSet, twins NodeSet) bool {

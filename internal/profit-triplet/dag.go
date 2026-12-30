@@ -385,7 +385,9 @@ func (set *PriceSpanSet) graphStep(input *util.Input) {
      *   (=)role: match is attached
      */
 		for _, match := range matches {
-	    /* @-PriceSpanSet.graphStep#FauxMatch: predicate */
+	    /* @-PriceSpanSet.graphStep#FauxMatch: predicate
+       *   (!)pre-condition[MMT: (!)H]: MatchesMayTwin(set.ItemIndex, set.N, set.S, set.T)
+       */
       if match.Bound == input.Price {
 	      /* @-PriceSpanSet.graphStep#SkipFauxMatch:
          *   (?)pre-condition[GRGU: (?)C]: func () bool { if len(match.Node().out) == 0 { return false }; for _, o := range match.Node().out { if o.Span().Price == input.Price { return true } }; return false }()
