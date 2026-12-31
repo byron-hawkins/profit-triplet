@@ -1,3 +1,5 @@
+//go:build scheme_draft
+
 package scheme
 
 import (

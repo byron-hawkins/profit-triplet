@@ -135,8 +135,8 @@ func IsCompleteSequence(length int, nodes NodeSet) bool {
 
 /* @^goal: SoT
  *   (-)base: B => H
- *   (+)transition: T[5]
- *   (?)step input: H => sequence(T.0, T.1, cases[must](T.2, T.3), T.4) => C
+ *   (+)transition: T[6]
+ *   (?)step input: H => sequence(T.0, T.1, cases[must](T.2, T.3), T.4, cases[may](T.5)) => C
  *   (!)frame: H <= C
  */
 func SpanOrTwin(length int, nodes NodeSet, spans NodeSet, twins NodeSet) bool {
@@ -144,13 +144,11 @@ func SpanOrTwin(length int, nodes NodeSet, spans NodeSet, twins NodeSet) bool {
   if (len(spans) + len(twins)) != length { return false }
   sequence := make([]bool, length)
   for s, _ := range spans {
-    _, ok := nodes[s]
-    if s == nil || s.index < 0 || s.index >= length || sequence[s.index] { return false }
+    if _, ok := nodes[s]; !ok || s == nil || s.index < 0 || s.index >= length || sequence[s.index] { return false }
     sequence[s.index] = true
   }
   for t, _ := range twins {
-    _, ok := nodes[t]; !ok { return false }
-    if t == nil || t.index < 0 || t.index >= length || sequence[t.index] { return false }
+    if _, ok := nodes[t]; !ok || t == nil || t.index < 0 || t.index >= length || sequence[t.index] { return false }
     sequence[t.index] = true
   }
   return true
@@ -249,6 +247,14 @@ func GreaterRootsGraphUnreachable(roots []Item, i Item) (bool) {
     }
   }
   return true
+}
+
+func HasBoundAt(s *Span, price int) bool {
+ if len(s.Node().out) == 0 { return false }
+ for _, o := range s.Node().out {
+   if o.Span().Price == price { return true }
+ }
+ return false
 }
 
 // TODO: might want this later:
