@@ -104,15 +104,18 @@ Additional interpretation points:
 
 **Semantics**
 
-Immediate application on the annotated <go-variable> (call it the RAV) establishes its <role-name>, either
-actively or passively.
-- active form `<go-variable> becomes <role-name>` explicitly changes the <role-name> of <go-variable>
-- passive form `<go-variable> is <role-name>` requires confirmation that <go-variable> has <role-name>
+Immediate application on the annotated <go-value-selector> establishes its <role-name>.
+- refer to the <go-value-selector> as `RAV`
+- where `RAV` is composed of one or more dot-dereferences, `RAV.I` refers to the base identifier, e.g.,
+  when `RAV` is `foo.bar.zot`, `RAV.I` is just `foo`; otherwise `RAV.I` is synonymous with `RAV`.
+- application takes two forms:
+  - active form `<go-value-selector> becomes <role-name>` explicitly changes the <role-name> of the RAV
+  - passive form `<go-value-selector> is <role-name>` requires confirmation that the RAV  has <role-name>
 Conditional application may be requested by <maybe-role-condition>, in which case analysis must first
 determine whether the condition is met, and then ignore the entire <role-transition> if it is not met.
 - `I as T`: a type condition which holds where expression `_, ok := i.(T)` yields `ok` on some `var i I`
   - if expression `i.(T)` is not valid golang, then `I as T` is likewise not a valid condition
-- a conditional role that holds should be associated with the variable just like as unconditional role,
+- a conditional role that holds should be associated with the RAV just like as unconditional role,
   but with the additional association of the condition, such that:
   - if any later conversion eliminates all alternative conditions, the role becomes unconditionally
     associated with the conversion destination
@@ -125,9 +128,10 @@ determine whether the condition is met, and then ignore the entire <role-transit
   role and additionally associate a condition that the original type holds
   - example: in `var i I = t` for some `var t T` having an unconditional role, `i` retains that role
     together with a condition that `_, ok := i.(T)` (still) yields `ok`
-Immediate application is temporally designated to occur prior to semantic effects within the annotated line.
-- in the special case of delcarative identifiers
-  - role application occurs after the RAV has entered scope.
+Where a sequence of <role-transition> occur in an <element-annotation>, immediate application follows lexical
+order, and the sequence is temporally designated to occur prior to semantic effects within the annotated line.
+- in the special case of an RAV whose initial identifier `RAV.I` is delcarative
+  - role application occurs after `RAV.I` has entered scope.
   - an initial write is always allowed, even where a read-only role is explicitly applied
 - annotation form determines how the role is applied:
   - where `&v` is specified, the role applies to the RAV pointer itself

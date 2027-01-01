@@ -108,7 +108,7 @@
 <subgoal-conclusion-mode> ::= "giving" | "detach " <induction-goal-tag> " taking"
 <subgoal-predicate-list> ::= <subgoal-predicate> | <subgoal-predicate> ", " <subgoal-predicate-list>
 
-<role-transition> ::= "(=)role: " <maybe-reference-operator> <go-variable> <maybe-role-condition> " " <role-verb> " " <role-name>
+<role-transition> ::= "(=)role: " <maybe-reference-operator> <go-value-selector> <maybe-role-condition> " " <role-verb> " " <role-name>
 <maybe-role-condition> ::= <role-instanceof> | ""
 <role-instanceof> ::= " as " <go-type>
 <role-verb> ::= "is" | "becomes"

@@ -86,6 +86,7 @@ a valid golang expression with the following limitations:
   - conversions of the form `T(x)` and `x.(T)` are prohibited to avoid ambiguity
 - operators:
   - arithmetic and bitwise operators are prohibited
+  - address expressions of the form `&v` for variable `v` are prohibited
 - pointers:
   - dereference with `*` is prohibited
   - every dot-dereferenced pointer must be proven non-nil, otherwise raise "unknown value flow" error
