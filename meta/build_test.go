@@ -408,6 +408,56 @@ func F(item Item) {
 	}
 }
 
+func TestBuildRoleSelectorsAndDiagnosticLocations(t *testing.T) {
+	dir := t.TempDir()
+	source := `package sample
+/* @== roles: {ready} */
+type Item struct{}
+type Box struct{ item *Item }
+func F() {
+ /* @-F#Check:
+  *   (=)role: box.item is ready
+  *   (=)role: box.item is missing
+  */
+ box := &Box{item: &Item{}}
+ _ = box
+}
+`
+	if err := os.WriteFile(filepath.Join(dir, "go.mod"), []byte("module example.test/roleselector\n\ngo 1.25.0\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "sample.go")
+	if err := os.WriteFile(path, []byte(source), 0600); err != nil {
+		t.Fatal(err)
+	}
+	old, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(dir); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(old) })
+	var stdout, stderr bytes.Buffer
+	if err := run([]string{"build"}, &stdout, &stderr); err == nil {
+		t.Fatal("expected unknown role name to fail compilation")
+	}
+	if !strings.Contains(stderr.String(), path+":8") || !strings.Contains(stderr.String(), "undefined: __metaTypeRoleSet0_missing") {
+		t.Fatalf("diagnostic does not identify the second transition: %s", stderr.String())
+	}
+	if err := os.WriteFile(path, []byte(strings.Replace(source, "box.item is missing", "box.item is ready", 1)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	stdout.Reset()
+	stderr.Reset()
+	if err := run([]string{"build"}, &stdout, &stderr); err != nil {
+		t.Fatalf("build role selector probes: %v\nstdout: %s\nstderr: %s", err, stdout.String(), stderr.String())
+	}
+	if !strings.Contains(stdout.String(), "• Role transitions: 2") {
+		t.Fatalf("unexpected role transition count: %s", stdout.String())
+	}
+}
+
 func TestBuildCompilesCollectionStateOperands(t *testing.T) {
 	dir := t.TempDir()
 	files := map[string]string{

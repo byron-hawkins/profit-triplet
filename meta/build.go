@@ -28,7 +28,6 @@ type buildAnnotation struct {
 	value      annotation
 	comment    *ast.Comment
 	lines      []int
-	roleLines  []int
 	stateLines []int
 }
 
@@ -313,21 +312,17 @@ func loadBuildPackage(info packageInfo, exports map[string]string) (*buildPackag
 					return nil, fmt.Errorf("meta build: parsing annotation in %s: %w", path, err)
 				}
 				var lines []int
-				var roleLines []int
 				var stateLines []int
 				for i, line := range strings.Split(raw, "\n") {
 					line = strings.TrimSpace(line)
 					if strings.HasPrefix(line, "*   (?)") || strings.HasPrefix(line, "*   (!)") {
 						lines = append(lines, p.fset.PositionFor(comment.Pos(), false).Line+i)
 					}
-					if strings.HasPrefix(line, "*   (=)role:") {
-						roleLines = append(roleLines, p.fset.PositionFor(comment.Pos(), false).Line+i)
-					}
 					if strings.HasPrefix(line, "*   (+)state[") || strings.HasPrefix(line, "*   (+)state:") {
 						stateLines = append(stateLines, p.fset.PositionFor(comment.Pos(), false).Line+i)
 					}
 				}
-				bf.annotations = append(bf.annotations, buildAnnotation{a, comment, lines, roleLines, stateLines})
+				bf.annotations = append(bf.annotations, buildAnnotation{a, comment, lines, stateLines})
 			}
 		}
 		p.files = append(p.files, bf)

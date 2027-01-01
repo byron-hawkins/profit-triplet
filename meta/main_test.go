@@ -85,9 +85,14 @@ func TestLintReportsAnnotationErrorLines(t *testing.T) {
 			"invalid summary binding", 3,
 		},
 		{
-			"induction rule",
-			"package sample\n/* @^goal: G\n *   (-)base: B => H\n *   (+)transition: T[0]\n */\nfunc G() {}\n",
-			"invalid induction rule", 4,
+			"empty induction rule",
+			"package sample\n/* @^goal: G\n *   (-)base: B => H\n *   \n *   (+)transition: T[1]\n */\nfunc G() {}\n",
+			"empty induction rule", 4,
+		},
+		{
+			"subgoal binding",
+			"package sample\n/* @-F#X:\n *   (?)pre-condition: true\n *      (+)giving {P,Q}\n */\nfunc F() {}\n",
+			"invalid subgoal predicate", 4,
 		},
 		{
 			"collection entry",
@@ -147,11 +152,16 @@ func TestLintFindsMalformedOpening(t *testing.T) {
 
 func TestRunPackageDiscoveryAndJSON(t *testing.T) {
 	dir := t.TempDir()
+	schemeStep := "(?)step input: H => sequence(T.0, cases[must](T.1, T.2), cases[may](T.3)) => C"
 	for name, content := range map[string]string{
 		"go.mod":         "module example.test/sample\n\ngo 1.25.0\n",
 		"sample.go":      "package sample\n/* @== roles: &Node {ready,done} */\n\n/* @={N int} */\ntype Node int\n/* @^goal: TUS\n *   (-)base: B => H\n *   (+)transition: T[1]\n */\nfunc F() {}\n/* @+Node: constructor\n *   (=)binding: initializer\n */\nfunc New() int { return 0 }\n/* @-F#X:\n *   (=)role: &x as *Node becomes ready\n *   (?)pre-condition[TUS: (!)H.0]: x != nil\n *   (+)state[TUS: (+)T.0]: x.N ∪ x\n */\nvar x *Node /* @= read {ready}, write {done} */\n",
 		"sample_test.go": "package sample\n/* @-F() */\nfunc F() {}\n",
 	} {
+		if name == "sample.go" {
+			content = strings.Replace(content, " *   (+)transition: T[1]\n", " *   (+)transition: T[1]\n *   "+schemeStep+"\n", 1)
+			content = strings.Replace(content, " *   (?)pre-condition[TUS: (!)H.0]: x != nil\n", " *   (?)pre-condition[TUS: (!)H.0]: x != nil\n *      (+)attach Other giving {P}\n", 1)
+		}
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0600); err != nil {
 			t.Fatal(err)
 		}
@@ -180,8 +190,9 @@ func TestRunPackageDiscoveryAndJSON(t *testing.T) {
 		len(result.Annotations) != 6 || result.Annotations[0].Roles == nil ||
 		result.Annotations[0].Roles.ReferenceType != "Node" ||
 		result.Annotations[1].Collections[0].Name != "N" ||
-		result.Annotations[2].Goal != "TUS" || len(result.Annotations[2].Scheme) != 2 ||
-		result.Annotations[2].Scheme[1] != "(+)transition: T[1]" || result.Annotations[3].SummaryLabel != "constructor" ||
+		result.Annotations[2].Goal != "TUS" || len(result.Annotations[2].Scheme) != 3 ||
+		result.Annotations[2].Scheme[1] != "(+)transition: T[1]" || result.Annotations[2].Scheme[2] != schemeStep ||
+		result.Annotations[3].SummaryLabel != "constructor" ||
 		len(result.Annotations[3].Bindings) != 1 || result.Annotations[3].Bindings[0] != "initializer" ||
 		len(result.Annotations[4].Invariants) != 2 || result.Annotations[4].Invariants[0].Transition == nil ||
 		result.Annotations[4].Invariants[0].Transition.Variable != "x" ||
@@ -194,6 +205,11 @@ func TestRunPackageDiscoveryAndJSON(t *testing.T) {
 		result.Annotations[4].Invariants[1].Atom.Mode != "(!)" ||
 		result.Annotations[4].Invariants[1].Atom.Tag != "H" ||
 		result.Annotations[4].Invariants[1].Atom.Index != "0" ||
+		len(result.Annotations[4].Invariants[1].SubgoalBindings) != 1 ||
+		result.Annotations[4].Invariants[1].SubgoalBindings[0].Kind != "attach" ||
+		result.Annotations[4].Invariants[1].SubgoalBindings[0].Goal != "Other" ||
+		len(result.Annotations[4].Invariants[1].SubgoalBindings[0].Predicates) != 1 ||
+		result.Annotations[4].Invariants[1].SubgoalBindings[0].Predicates[0] != "P" ||
 		len(result.Annotations[4].States) != 1 || result.Annotations[4].States[0].Transition == nil ||
 		result.Annotations[4].States[0].Transition.Goal != "TUS" ||
 		result.Annotations[4].States[0].Transition.Tag != "T" ||

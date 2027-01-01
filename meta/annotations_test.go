@@ -1,9 +1,18 @@
 package main
 
 import (
+	"encoding/json"
+	"go/ast"
 	"reflect"
+	"strings"
 	"testing"
 )
+
+func roleTransitionData(transition roleTransition) roleTransition {
+	transition.selector = nil
+	transition.lineOffset = 0
+	return transition
+}
 
 func TestAnnotations(t *testing.T) {
 	tests := []struct {
@@ -169,30 +178,82 @@ func TestParsedDetails(t *testing.T) {
 	}
 }
 
-func TestInductionSchemeSyntax(t *testing.T) {
-	valid := []string{
-		"(-)base: B => H",
-		"(+)transition: T[2]",
-		"(?)step step_1: all(H1, H2) => sequence(T.0, cases(T.1, U.0)) => all(C1, C2)",
-		"(!)frame: H <= C",
+func TestSubgoalBindings(t *testing.T) {
+	text := "/* @-F#X:\n" +
+		" *   (?)pre-condition[G: (+)T.0]: P(x)\n" +
+		" *      (+)attach A giving {P, pkg.Q}\n" +
+		" *      (+)attach B\n" +
+		" *   (?)pre-condition[A: (-)B]: true\n" +
+		" *      (-)taking {P}\n" +
+		" *   (?)post-condition[A: (?)C]: P(x)\n" +
+		" *      (+)giving {P}\n" +
+		" *      (+)detach B taking {pkg.Q}\n */"
+	want := [][]subgoalBinding{
+		{{Kind: "attach", Goal: "A", Predicates: []string{"P", "pkg.Q"}}, {Kind: "attach", Goal: "B"}},
+		{{Kind: "taking", Predicates: []string{"P"}}},
+		{{Kind: "giving", Predicates: []string{"P"}}, {Kind: "detach", Goal: "B", Predicates: []string{"pkg.Q"}}},
 	}
-	for _, rule := range valid {
-		if !validInductionRule(rule) {
-			t.Errorf("valid rule rejected: %q", rule)
+	for _, ending := range []string{"\n", "\r\n"} {
+		a, err := parseAnnotation(strings.ReplaceAll(text, "\n", ending))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(a.Invariants) != len(want) {
+			t.Fatalf("invariants = %+v", a.Invariants)
+		}
+		for i, bindings := range want {
+			if !reflect.DeepEqual(a.Invariants[i].SubgoalBindings, bindings) {
+				t.Fatalf("bindings[%d] = %+v, want %+v", i, a.Invariants[i].SubgoalBindings, bindings)
+			}
 		}
 	}
-	for _, rule := range []string{
-		"(+)transition: T[0]", "(+)transition: T[01]", "(?)step x: H => T.01 => C",
-		"(?)step x: all() => T.0 => C", "(?)step x: H => sequence(T.0,T.1) => C",
-		"(?)step x: H => cases(T.0, sequence()) => C", "(!)frame: H => C",
+	summary := "/* @+T: accessor\n *   (?)pre-condition: true\n *      (+)giving {P} */"
+	if _, err := parseAnnotation(summary); err != nil {
+		t.Fatalf("summary inline close: %v", err)
+	}
+}
+
+func TestInvalidSubgoalBindings(t *testing.T) {
+	condition := " *   (?)pre-condition: true\n"
+	for name, detail := range map[string]string{
+		"missing condition": " *      (+)giving {P}\n",
+		"after role":        " *   (=)role: x is ready\n *      (+)giving {P}\n",
+		"too little indent": condition + " *     (+)giving {P}\n",
+		"too much indent":   condition + " *        (+)giving {P}\n",
+		"empty predicates":  condition + " *      (+)giving {}\n",
+		"bad separator":     condition + " *      (+)giving {P,Q}\n",
+		"missing goal":      condition + " *      (+)detach taking {P}\n",
+		"missing close":     condition + " *      (+)attach A giving {P\n",
+		"mixed groups":      condition + " *      (+)attach A\n *      (+)giving {P}\n",
+		"repeated base":     condition + " *      (-)taking {P}\n *      (-)taking {Q}\n",
 	} {
-		if validInductionRule(rule) {
-			t.Errorf("invalid rule accepted: %q", rule)
-		}
+		t.Run(name, func(t *testing.T) {
+			if _, err := parseAnnotation("/* @-F#X:\n" + detail + " */"); err == nil {
+				t.Fatal("expected syntax error")
+			}
+		})
 	}
-	a, err := parseAnnotation("/* @^goal: G\n *   (-)base: B => H\n *   (+)transition: T[2]\n *   (?)step step_1: all(H1, H2) => sequence(T.0, cases(T.1, U.0)) => all(C1, C2)\n *   (!)frame: H <= C\n */")
-	if err != nil || !reflect.DeepEqual(a.Scheme, valid) {
-		t.Fatalf("scheme = %q, error = %v; want %q", a.Scheme, err, valid)
+}
+
+func TestInductionSchemeText(t *testing.T) {
+	want := []string{
+		"(-)base: B => H",
+		"(+)transition: T[6]",
+		"(?)step input: H => sequence(T.0, T.1, cases[must](T.2, T.3), T.4, cases[may](T.5)) => C",
+		"(?)step proxy: H => cases[may](sequence(T.0, cases[must](T.1, T.2))) => C",
+		"future or malformed scheme expression",
+	}
+	a, err := parseAnnotation("/* @^goal: G\n *   " + strings.Join(want, "\n *   ") + "\n */")
+	if err != nil || !reflect.DeepEqual(a.Scheme, want) {
+		t.Fatalf("scheme = %q, error = %v; want %q", a.Scheme, err, want)
+	}
+	for _, text := range []string{
+		"/* @^goal: G\n *   \n */",
+		"/* @^goal: G\n *  (?)step x: H => T.0 => C\n */",
+	} {
+		if _, err := parseAnnotation(text); err == nil {
+			t.Fatalf("expected a structural error for %q", text)
+		}
 	}
 }
 
@@ -211,7 +272,7 @@ func TestRoleTransitionForms(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.text, func(t *testing.T) {
 			got, err := parseRoleTransition(tt.text)
-			if err != nil || got != tt.want {
+			if err != nil || roleTransitionData(got) != tt.want {
 				t.Fatalf("transition = %+v, error = %v; want %+v", got, err, tt.want)
 			}
 		})
@@ -238,7 +299,7 @@ func TestParsedRolesBindingsAndGoal(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !reflect.DeepEqual(a.Bindings, []string{"Put", "pkg.Tree.Add"}) || len(a.Invariants) != 2 ||
-		a.Invariants[0].Transition == nil || *a.Invariants[0].Transition != (roleTransition{Reference: true, Variable: "p.child", Verb: "is", Role: "ready"}) ||
+		a.Invariants[0].Transition == nil || roleTransitionData(*a.Invariants[0].Transition) != (roleTransition{Reference: true, Variable: "p.child", Verb: "is", Role: "ready"}) ||
 		a.Invariants[1].Expression != "true" {
 		t.Fatalf("summary = %+v", a)
 	}
@@ -258,6 +319,32 @@ func TestParsedRolesBindingsAndGoal(t *testing.T) {
 	}
 	if a.Goal != "TUS" || len(a.Equivalence) != 2 || a.Equivalence[0] != "X" || a.Equivalence[1] != "Y" {
 		t.Fatalf("goal = %+v", a)
+	}
+}
+
+func TestParsedRoleSelectorStructure(t *testing.T) {
+	a, err := parseAnnotation("/* @-F#X:\n *   (=)role: &p becomes usable\n *   (=)role: p.child as *Node is ready\n */")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(a.Invariants) != 2 || a.Invariants[1].Transition == nil {
+		t.Fatalf("role transitions = %+v", a.Invariants)
+	}
+	transition := a.Invariants[1].Transition
+	selector, ok := transition.selector.(*ast.SelectorExpr)
+	if !ok {
+		t.Fatalf("selector = %T, want a Go selector", transition.selector)
+	}
+	base, ok := selector.X.(*ast.Ident)
+	if !ok || base.Name != "p" || selector.Sel.Name != "child" || transition.lineOffset != 2 {
+		t.Fatalf("selector = %#v, line offset = %d", selector, transition.lineOffset)
+	}
+	data, err := json.Marshal(transition)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, want := string(data), `{"variable":"p.child","type_condition":"*Node","verb":"is","role":"ready"}`; got != want {
+		t.Fatalf("JSON = %s, want %s", got, want)
 	}
 }
 

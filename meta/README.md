@@ -70,15 +70,21 @@ bindings, role declarations, access constraints, and role transitions, as
 well as summary labels, goal tags, equivalence sets, and conditions. Role
 transitions occur in the `invariants` list alongside conditions, preserving
 their source order. Each transition records its `verb` (`is` or `becomes`)
-and optional `type_condition`. A state's `collection` contains its full
-qualified selector. Goal `scheme` entries preserve syntactically checked
-induction rules as text; tagged conditions record their `atom`, and tagged
-state updates such as `(+)state[G: (+)T.0]` record their `transition`.
-Neither command interprets schemes
+and optional `type_condition`. Conditions retain their ordered subgoal
+bindings with their kind, goal tag when present, and predicate names.
+A state's `collection` contains its full
+qualified selector. Goal `scheme` entries preserve nonempty induction-rule
+lines as text without checking their syntax; tagged conditions record their
+`atom`, and tagged state updates such as `(+)state[G: (+)T.0]` record their
+`transition`.
+Neither command interprets schemes or subgoal bindings
 or verifies proofs. The format does not contain Go ASTs or resolved symbols.
 
-This is a syntax-only implementation of the annotation forms described in
-`model/meta/symbolic-abstraction.bnf`. It checks comment formatting, the
+Internally, parsed role selectors and their source lines are retained for
+`meta build` probes; this does not change the lint JSON format.
+
+Apart from scheme-rule contents, this is a syntax-only implementation of the
+annotation forms described in `model/meta/symbolic-abstraction.bnf`. It checks comment formatting, the
 annotation structure, and syntactic Go fragments, including the annotation
 extensions to Go. The parser is implemented in Go and must be updated when
 the BNF changes; it does not load the BNF dynamically. Legacy `model{...}`,

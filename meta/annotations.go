@@ -354,8 +354,8 @@ func parseGoal(text string) (annotation, error) {
 			return a, annotationErrorAt(i+1, fmt.Errorf("invalid induction rule indentation"))
 		}
 		content = content[2:]
-		if !validInductionRule(content) {
-			return a, annotationErrorAt(i+1, fmt.Errorf("invalid induction rule %q", content))
+		if strings.TrimSpace(content) == "" {
+			return a, annotationErrorAt(i+1, fmt.Errorf("empty induction rule"))
 		}
 		a.Scheme = append(a.Scheme, content)
 	}
@@ -379,83 +379,10 @@ func transitionReference(s string) (string, string, bool) {
 	return tag, index, ok && identifier(tag) && validIndex(index, false)
 }
 
-func validInductionFact(s string) bool {
-	if !strings.HasPrefix(s, "all(") {
-		return identifier(s)
-	}
-	if !strings.HasSuffix(s, ")") {
-		return false
-	}
-	for _, part := range strings.Split(s[len("all("):len(s)-1], ", ") {
-		if !identifier(part) {
-			return false
-		}
-	}
-	return true
-}
-
-func validInductionTransition(s string) bool {
-	prefix := ""
-	for _, candidate := range []string{"sequence(", "cases("} {
-		if strings.HasPrefix(s, candidate) {
-			prefix = candidate
-			break
-		}
-	}
-	if prefix == "" {
-		_, _, ok := transitionReference(s)
-		return ok
-	}
-	if !strings.HasSuffix(s, ")") {
-		return false
-	}
-	body := s[len(prefix) : len(s)-1]
-	depth, start := 0, 0
-	for i := 0; i < len(body); i++ {
-		switch body[i] {
-		case '(':
-			depth++
-		case ')':
-			depth--
-			if depth < 0 {
-				return false
-			}
-		case ',':
-			if depth == 0 {
-				if i+1 >= len(body) || body[i+1] != ' ' || !validInductionTransition(body[start:i]) {
-					return false
-				}
-				start = i + 2
-				i++
-			}
-		}
-	}
-	return depth == 0 && validInductionTransition(body[start:])
-}
-
-func validInductionRule(s string) bool {
-	switch {
-	case strings.HasPrefix(s, "(-)base: "):
-		left, right, ok := strings.Cut(strings.TrimPrefix(s, "(-)base: "), " => ")
-		return ok && identifier(left) && identifier(right)
-	case strings.HasPrefix(s, "(+)transition: "):
-		tag, rest, ok := strings.Cut(strings.TrimPrefix(s, "(+)transition: "), "[")
-		return ok && identifier(tag) && strings.HasSuffix(rest, "]") && validIndex(strings.TrimSuffix(rest, "]"), true)
-	case strings.HasPrefix(s, "(?)step "):
-		name, body, ok := strings.Cut(strings.TrimPrefix(s, "(?)step "), ": ")
-		parts := strings.Split(body, " => ")
-		return ok && identifier(name) && len(parts) == 3 && validInductionFact(parts[0]) &&
-			validInductionTransition(parts[1]) && validInductionFact(parts[2])
-	case strings.HasPrefix(s, "(!)frame: "):
-		left, right, ok := strings.Cut(strings.TrimPrefix(s, "(!)frame: "), " <= ")
-		return ok && identifier(left) && identifier(right)
-	default:
-		return false
-	}
-}
-
 func parseDetails(a *annotation, lines []string, summary bool) error {
 	phase := 0
+	invariantIndex := -1
+	subgoalGroup := ""
 	for i, line := range lines {
 		content, err := decorated(line)
 		if err != nil {
@@ -465,6 +392,23 @@ func parseDetails(a *annotation, lines []string, summary bool) error {
 			return annotationErrorAt(i+1, fmt.Errorf("annotation detail requires two spaces after '* '"))
 		}
 		content = content[2:]
+		if strings.HasPrefix(content, "   ") {
+			if invariantIndex < 0 {
+				return annotationErrorAt(i+1, fmt.Errorf("subgoal binding requires a preceding condition"))
+			}
+			binding, group, err := parseSubgoalBinding(content[3:])
+			if err != nil {
+				return annotationErrorAt(i+1, err)
+			}
+			if subgoalGroup != "" && (subgoalGroup != group || group == "base") {
+				return annotationErrorAt(i+1, fmt.Errorf("invalid subgoal binding sequence"))
+			}
+			subgoalGroup = group
+			a.Invariants[invariantIndex].SubgoalBindings = append(a.Invariants[invariantIndex].SubgoalBindings, binding)
+			continue
+		}
+		invariantIndex = -1
+		subgoalGroup = ""
 		if strings.HasPrefix(content, "alias ") && !summary && a.Alias == "" && phase == 0 && len(a.Labels) > 0 {
 			a.Alias = strings.TrimPrefix(content, "alias ")
 			if !validGoFragment(a.Alias) {
@@ -488,6 +432,7 @@ func parseDetails(a *annotation, lines []string, summary bool) error {
 			if err != nil {
 				return annotationErrorAt(i+1, err)
 			}
+			transition.lineOffset = i + 1
 			phase = 1
 			a.Invariants = append(a.Invariants, invariant{Transition: &transition})
 			continue
@@ -502,6 +447,7 @@ func parseDetails(a *annotation, lines []string, summary bool) error {
 				return annotationErrorAt(i+1, err)
 			}
 			a.Invariants = append(a.Invariants, inv)
+			invariantIndex = len(a.Invariants) - 1
 			continue
 		}
 		if strings.HasPrefix(content, "(+)") && !summary {
@@ -516,6 +462,54 @@ func parseDetails(a *annotation, lines []string, summary bool) error {
 		return annotationErrorAt(i+1, fmt.Errorf("invalid annotation detail %q", content))
 	}
 	return nil
+}
+
+func parseSubgoalBinding(text string) (subgoalBinding, string, error) {
+	var binding subgoalBinding
+	var group, predicates string
+	switch {
+	case strings.HasPrefix(text, "(+)attach "):
+		binding.Kind, group = "attach", "attach"
+		body := strings.TrimPrefix(text, "(+)attach ")
+		goal, rest, hasPredicates := strings.Cut(body, " giving {")
+		binding.Goal = goal
+		if hasPredicates {
+			predicates = rest
+		}
+		if !identifier(goal) || hasPredicates && !strings.HasSuffix(predicates, "}") {
+			return binding, "", fmt.Errorf("invalid subgoal attach")
+		}
+		if !hasPredicates {
+			return binding, group, nil
+		}
+	case strings.HasPrefix(text, "(-)taking {"):
+		binding.Kind, group = "taking", "base"
+		predicates = strings.TrimPrefix(text, "(-)taking {")
+	case strings.HasPrefix(text, "(+)giving {"):
+		binding.Kind, group = "giving", "conclusion"
+		predicates = strings.TrimPrefix(text, "(+)giving {")
+	case strings.HasPrefix(text, "(+)detach "):
+		binding.Kind, group = "detach", "conclusion"
+		goal, rest, ok := strings.Cut(strings.TrimPrefix(text, "(+)detach "), " taking {")
+		if !ok || !identifier(goal) {
+			return binding, "", fmt.Errorf("invalid subgoal detach")
+		}
+		binding.Goal, predicates = goal, rest
+	default:
+		return binding, "", fmt.Errorf("invalid subgoal binding")
+	}
+	if !strings.HasSuffix(predicates, "}") {
+		return binding, "", fmt.Errorf("invalid subgoal predicate list")
+	}
+	for _, predicate := range strings.Split(strings.TrimSuffix(predicates, "}"), ", ") {
+		for _, part := range strings.Split(predicate, ".") {
+			if !identifier(part) {
+				return binding, "", fmt.Errorf("invalid subgoal predicate %q", predicate)
+			}
+		}
+		binding.Predicates = append(binding.Predicates, predicate)
+	}
+	return binding, group, nil
 }
 
 func parseState(text string) (state, bool) {
@@ -617,31 +611,36 @@ func parseRoleTransition(text string) (roleTransition, error) {
 			break
 		}
 		pos += start
-		if validRoleVariable(variable[:pos]) && validType(variable[pos+len(" as "):]) {
+		selector, valid := parseRoleVariable(variable[:pos])
+		if valid && validType(variable[pos+len(" as "):]) {
 			transition.Variable = variable[:pos]
+			transition.selector = selector
 			transition.TypeCondition = variable[pos+len(" as "):]
 			return transition, nil
 		}
 		start = pos + len(" as ")
 	}
-	if !validRoleVariable(variable) {
+	selector, valid := parseRoleVariable(variable)
+	if !valid {
 		return transition, fmt.Errorf("invalid role transition variable")
 	}
 	transition.Variable = variable
+	transition.selector = selector
 	return transition, nil
 }
 
-func validRoleVariable(s string) bool {
+func parseRoleVariable(s string) (ast.Expr, bool) {
 	if s == "" || strings.TrimSpace(s) != s || strings.ContainsAny(s, "\r\n") {
-		return false
+		return nil, false
 	}
 	expr, err := parser.ParseExpr(s)
 	if err == nil {
+		selector := expr
 		valid := true
 		for {
 			switch e := expr.(type) {
 			case *ast.Ident:
-				return identifier(e.Name)
+				return selector, identifier(e.Name)
 			case *ast.SelectorExpr:
 				expr = e.X
 			default:
@@ -656,31 +655,31 @@ func validRoleVariable(s string) bool {
 	if err == nil {
 		fields := file.Decls[0].(*ast.FuncDecl).Type.Params.List
 		if len(fields) == 1 && len(fields[0].Names) == 1 {
-			return true
+			return nil, true
 		}
 	}
 	file, err = parser.ParseFile(token.NewFileSet(), "", "package p\n"+s, 0)
 	if err == nil && len(file.Decls) == 1 {
 		if decl, ok := file.Decls[0].(*ast.GenDecl); ok && decl.Tok == token.VAR && len(decl.Specs) == 1 {
 			if spec, ok := decl.Specs[0].(*ast.ValueSpec); ok && len(spec.Names) == 1 {
-				return true
+				return nil, true
 			}
 		}
 	}
 	file, err = parser.ParseFile(token.NewFileSet(), "", "package p\nfunc _() { "+s+" }", 0)
 	if err != nil {
-		return false
+		return nil, false
 	}
 	body := file.Decls[0].(*ast.FuncDecl).Body.List
 	if len(body) != 1 {
-		return false
+		return nil, false
 	}
 	assign, ok := body[0].(*ast.AssignStmt)
 	if !ok || assign.Tok != token.DEFINE || len(assign.Lhs) != 1 {
-		return false
+		return nil, false
 	}
 	_, ok = assign.Lhs[0].(*ast.Ident)
-	return ok
+	return nil, ok
 }
 
 func identifier(s string) bool { return token.IsIdentifier(s) }

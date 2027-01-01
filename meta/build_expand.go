@@ -79,15 +79,9 @@ func expandBuildFile(pkg *buildPackage, file *buildFile) ([]byte, []int, []bool,
 		a := annotation.value
 		target := nextBuildTarget(file.ast, annotation.comment.End())
 		detailIndex := 0
-		roleLineIndex := 0
 		for _, condition := range a.Invariants {
 			if condition.Transition != nil {
-				if roleLineIndex >= len(annotation.roleLines) {
-					problems = append(problems, buildProblem{pkg.fset.PositionFor(annotation.comment.Pos(), false).Line, "internal error: missing role transition location"})
-					continue
-				}
-				line := annotation.roleLines[roleLineIndex]
-				roleLineIndex++
+				line := pkg.fset.PositionFor(annotation.comment.Pos(), false).Line + condition.Transition.lineOffset
 				insertLine, pos, err := roleTransitionInsertionPoint(pkg, file, target, *condition.Transition, lines)
 				if err != nil {
 					problems = append(problems, buildProblem{line, err.Error()})

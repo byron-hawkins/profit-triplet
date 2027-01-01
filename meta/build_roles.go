@@ -147,9 +147,13 @@ func packageDeclarationInsertionPoint(pkg *buildPackage, file *buildFile, lines 
 }
 
 func buildRoleTransitionProbe(pkg *buildPackage, file *buildFile, transition roleTransition, pos token.Pos) (string, error) {
-	expression, err := parser.ParseExpr(transition.Variable)
-	if err != nil {
-		return "", fmt.Errorf("role variable %q: %w", transition.Variable, err)
+	expression := transition.selector
+	if expression == nil {
+		var err error
+		expression, err = parser.ParseExpr(transition.Variable)
+		if err != nil {
+			return "", fmt.Errorf("role variable %q: %w", transition.Variable, err)
+		}
 	}
 	valueType, err := buildExpressionType(pkg, file, expression, pos)
 	if err != nil {
@@ -277,7 +281,7 @@ func roleTransitionInsertionPoint(pkg *buildPackage, file *buildFile, target ast
 	case *ast.RangeStmt:
 		return insertInBlock(node.Body)
 	case *ast.IfStmt:
-		if transitionVariableDeclaredIn(node.Init, transition.Variable) {
+		if transitionVariableDeclaredIn(node.Init, transition.selector) {
 			return insertInBlock(node.Body)
 		}
 		end := pkg.fset.PositionFor(node.End(), false)
@@ -305,8 +309,8 @@ func roleTransitionInsertionPoint(pkg *buildPackage, file *buildFile, target ast
 	return 0, token.NoPos, fmt.Errorf("NYI: unsupported role annotation target %T", target)
 }
 
-func transitionVariableDeclaredIn(statement ast.Stmt, variable string) bool {
-	ident, ok := astVariableIdent(variable)
+func transitionVariableDeclaredIn(statement ast.Stmt, variable ast.Expr) bool {
+	ident, ok := variable.(*ast.Ident)
 	if !ok {
 		return false
 	}
@@ -314,7 +318,7 @@ func transitionVariableDeclaredIn(statement ast.Stmt, variable string) bool {
 	switch statement := statement.(type) {
 	case *ast.AssignStmt:
 		for _, expression := range statement.Lhs {
-			if id, ok := expression.(*ast.Ident); ok && id.Name == ident {
+			if id, ok := expression.(*ast.Ident); ok && id.Name == ident.Name {
 				declared = true
 			}
 		}
@@ -323,23 +327,11 @@ func transitionVariableDeclaredIn(statement ast.Stmt, variable string) bool {
 			for _, spec := range declaration.Specs {
 				if value, ok := spec.(*ast.ValueSpec); ok {
 					for _, name := range value.Names {
-						declared = declared || name.Name == ident
+						declared = declared || name.Name == ident.Name
 					}
 				}
 			}
 		}
 	}
 	return declared
-}
-
-func astVariableIdent(expression string) (string, bool) {
-	expr, err := parser.ParseExpr(expression)
-	if err != nil {
-		return "", false
-	}
-	ident, ok := expr.(*ast.Ident)
-	if !ok {
-		return "", false
-	}
-	return ident.Name, true
 }

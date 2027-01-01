@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"go/ast"
 	"go/parser"
 	"go/token"
 	"io"
@@ -78,15 +79,24 @@ type roleTransition struct {
 	TypeCondition string `json:"type_condition,omitempty"`
 	Verb          string `json:"verb"`
 	Role          string `json:"role"`
+	selector      ast.Expr
+	lineOffset    int
 }
 
 type invariant struct {
-	Mode       string          `json:"mode,omitempty"`
-	Role       string          `json:"role,omitempty"`
-	Goal       string          `json:"goal,omitempty"`
-	Atom       *inductionAtom  `json:"atom,omitempty"`
-	Expression string          `json:"expression,omitempty"`
-	Transition *roleTransition `json:"transition,omitempty"`
+	Mode            string           `json:"mode,omitempty"`
+	Role            string           `json:"role,omitempty"`
+	Goal            string           `json:"goal,omitempty"`
+	Atom            *inductionAtom   `json:"atom,omitempty"`
+	Expression      string           `json:"expression,omitempty"`
+	Transition      *roleTransition  `json:"transition,omitempty"`
+	SubgoalBindings []subgoalBinding `json:"subgoal_bindings,omitempty"`
+}
+
+type subgoalBinding struct {
+	Kind       string   `json:"kind"`
+	Goal       string   `json:"goal,omitempty"`
+	Predicates []string `json:"predicates,omitempty"`
 }
 
 type inductionAtom struct {
