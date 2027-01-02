@@ -30,20 +30,20 @@ func NewQueue() *regional {
   return market
 }
 
-func (self *regional) route(input util.Input) error {
+func (self *regional) route(input *util.Input) error {
   // • errors
   // • refactor:
   //   • single input
   //   • result
 
-  self.set.GraphWalk([]util.Input {input})
+  self.set.GraphWalk(input)
   return nil
 }
 
 func (self *regional) Start() chan next {
     go func() {
         for n := range self.queue {
-            n.finalize <- self.route(n.model)  // or just self.set.GraphWalk(n.model)?
+            n.finalize <- self.route(&n.model)  // or just self.set.GraphWalk(n.model)?
         }
     }()
 

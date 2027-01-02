@@ -30,5 +30,5 @@ func main() {
    *   (=)role: &set becomes singular
    */
  	set := dag.NewPriceSpanSet() /* @= read */
- 	set.GraphWalk(input)
+  for _, i := range input { set.GraphWalk(&i) }
 }

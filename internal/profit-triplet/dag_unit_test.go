@@ -104,10 +104,12 @@ func testGraphIsAcyclic(test *testing.T, input []util.Input) {
 	test.Helper()
 
 	set := NewPriceSpanSet()
-	set.GraphWalk(input)
+  for _, i := range input { set.GraphWalk(&i) }
 	defer func() {
 		set.tree = nil
 	}()
+
+  fmt.Println("set.margin: ", set.margin)
 
 	items := make([]Item, 0, set.tree.Size())
 	set.tree.InOrderTraverse(func(_, _ int, span *Span) error {
